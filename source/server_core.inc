@@ -43,3 +43,9 @@ native server_core_get_player_suicides(id);
 
 native server_core_get_player_session_time(id);
 native server_core_get_player_last_session_time(id);
+
+// ==========================================
+// PLAYTIME API
+// ==========================================
+
+native server_core_get_player_playtime(profile_id, request_id);

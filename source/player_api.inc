@@ -4,6 +4,14 @@
 #endif
 #define _player_api_included
 
+#include "database_api.inc"
+
+new g_ForwardPlaytimeLoaded = -1;
+
+// ==========================================
+// NATIVE REGISTRATION
+// ==========================================
+
 public plugin_natives()
 {
     register_native("server_core_is_player_connected", "native_is_player_connected");
@@ -20,6 +28,38 @@ public plugin_natives()
 
     register_native("server_core_get_player_session_time", "native_get_player_session_time");
     register_native("server_core_get_player_last_session_time", "native_get_player_last_session_time");
+
+    register_native("server_core_get_player_playtime", "native_get_player_playtime");
+}
+
+// ==========================================
+// INITIALIZATION
+// ==========================================
+
+stock player_api_init()
+{
+    g_ForwardPlaytimeLoaded = CreateMultiForward(
+        "SC_OnPlayerPlaytimeLoaded",
+        ET_IGNORE,
+        FP_CELL,
+        FP_CELL,
+        FP_CELL,
+        FP_CELL,
+        FP_CELL
+    );
+}
+
+// ==========================================
+// SHUTDOWN
+// ==========================================
+
+stock player_api_shutdown()
+{
+    if (g_ForwardPlaytimeLoaded >= 0)
+    {
+        DestroyForward(g_ForwardPlaytimeLoaded);
+        g_ForwardPlaytimeLoaded = -1;
+    }
 }
 
 // ==========================================
@@ -113,4 +153,53 @@ public native_get_player_session_time(plugin_id, params)
 public native_get_player_last_session_time(plugin_id, params)
 {
     return session_get_last_time(get_param(1));
+}
+
+// ==========================================
+// PLAYTIME
+// ==========================================
+
+public native_get_player_playtime(plugin_id, params)
+{
+    new profile_id = get_param(1);
+    new request_id = get_param(2);
+
+    if (profile_id <= 0 || request_id < 0)
+        return 0;
+
+    if (!server_database_is_ready())
+        return 0;
+
+    return server_database_get_playtime(
+        profile_id,
+        request_id
+    );
+}
+
+// ==========================================
+// DATABASE CALLBACK
+// ==========================================
+
+public MS_OnPlayerPlaytimeLoaded(
+    request_id,
+    player_id,
+    total_playtime,
+    session_count,
+    last_session
+)
+{
+    if (g_ForwardPlaytimeLoaded < 0)
+        return;
+
+    new result;
+
+    ExecuteForward(
+        g_ForwardPlaytimeLoaded,
+        result,
+        request_id,
+        player_id,
+        total_playtime,
+        session_count,
+        last_session
+    );
 }
