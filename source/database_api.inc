@@ -1,4 +1,3 @@
-
 #if defined _database_api_included
     #endinput
 #endif
@@ -21,4 +20,11 @@ native server_database_end_session(
 native server_database_get_playtime(
     player_id,
     request_id
+);
+
+native server_database_add_player_stats(
+    player_id,
+    kills,
+    deaths,
+    suicides
 );

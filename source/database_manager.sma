@@ -40,6 +40,11 @@ public plugin_natives()
         "server_database_get_playtime",
         "native_database_get_playtime"
     );
+
+    register_native(
+        "server_database_add_player_stats",
+        "native_database_add_player_stats"
+    );
 }
 
 // ==========================================
@@ -567,6 +572,84 @@ public database_playtime_handler(
             total_playtime,
             session_count,
             last_session
+        );
+    }
+}
+
+// ==========================================
+// PLAYER STATS UPDATE
+// ==========================================
+
+public native_database_add_player_stats(plugin_id, params)
+{
+    if (!g_DatabaseReady || params < 4)
+        return 0;
+
+    new player_id = get_param(1);
+    new kills = get_param(2);
+    new deaths = get_param(3);
+    new suicides = get_param(4);
+
+    if (
+        player_id <= 0 ||
+        kills < 0 ||
+        deaths < 0 ||
+        suicides < 0
+    )
+    {
+        return 0;
+    }
+
+    if (kills == 0 && deaths == 0 && suicides == 0)
+        return 1;
+
+    new query[768];
+
+    formatex(
+        query,
+        charsmax(query),
+        "INSERT INTO `%s` (`player_id`, `kills`, `deaths`, `suicides`) \
+        VALUES (%d, %d, %d, %d) \
+        ON CONFLICT(`player_id`) DO UPDATE SET \
+        `kills` = `kills` + excluded.`kills`, \
+        `deaths` = `deaths` + excluded.`deaths`, \
+        `suicides` = `suicides` + excluded.`suicides`;",
+        DATABASE_TABLE_STATS,
+        player_id,
+        kills,
+        deaths,
+        suicides
+    );
+
+    SQL_ThreadQuery(
+        g_DatabaseTuple,
+        "database_stats_query_handler",
+        query
+    );
+
+    return 1;
+}
+
+// ==========================================
+// PLAYER STATS QUERY HANDLER
+// ==========================================
+
+public database_stats_query_handler(
+    failstate,
+    Handle:query,
+    error[],
+    error_code,
+    data[],
+    data_size,
+    Float:queue_time
+)
+{
+    if (failstate != TQUERY_SUCCESS)
+    {
+        log_amx(
+            "[ADATBAZIS] Statisztika SQL hiba (%d): %s",
+            error_code,
+            error
         );
     }
 }
