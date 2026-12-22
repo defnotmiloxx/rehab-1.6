@@ -48,4 +48,20 @@ native server_core_get_player_last_session_time(id);
 // PLAYTIME API
 // ==========================================
 
-native server_core_get_player_playtime(profile_id, request_id);
+// id = connected player index
+// request_id = external plugin request identifier
+//
+// Returns:
+// 1 = request started
+// 0 = request rejected
+//
+// Callback:
+// SC_OnPlayerPlaytimeLoaded(
+//     request_id,
+//     profile_id,
+//     total_playtime,
+//     session_count,
+//     last_session
+// );
+
+native server_core_get_player_playtime(id, request_id);

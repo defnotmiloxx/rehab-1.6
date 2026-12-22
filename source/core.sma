@@ -61,7 +61,7 @@ public cmd_server_info(id, level, cid)
         return PLUGIN_HANDLED;
 
     console_print(id, "REHAB v%s", PLUGIN_VERSION);
-    console_print(id, "Jatekmód: Klasszikus publikus");
+    console_print(id, "Jatekmode: Klasszikus publikus");
     console_print(id, "Allapot: Mukodik");
 
     return PLUGIN_HANDLED;

@@ -14,7 +14,7 @@
 // ==========================================
 
 new g_PlaytimeForward[MAX_PENDING_PLAYTIME_REQUESTS];
-new g_PlaytimeRequestID[MAX_PENDING_PLAYTIME_REQUESTS];
+new g_PlaytimeInternalRequestID[MAX_PENDING_PLAYTIME_REQUESTS];
 new g_PlaytimeExternalRequestID[MAX_PENDING_PLAYTIME_REQUESTS];
 
 new g_NextPlaytimeRequestID = 1;
@@ -52,7 +52,7 @@ stock player_api_init()
     for (new i = 0; i < MAX_PENDING_PLAYTIME_REQUESTS; i++)
     {
         g_PlaytimeForward[i] = -1;
-        g_PlaytimeRequestID[i] = 0;
+        g_PlaytimeInternalRequestID[i] = 0;
         g_PlaytimeExternalRequestID[i] = 0;
     }
 
@@ -75,7 +75,7 @@ stock player_api_shutdown()
         }
 
         g_PlaytimeForward[i] = -1;
-        g_PlaytimeRequestID[i] = 0;
+        g_PlaytimeInternalRequestID[i] = 0;
         g_PlaytimeExternalRequestID[i] = 0;
     }
 }
@@ -221,14 +221,14 @@ public native_get_player_playtime(plugin_id, params)
         return 0;
     }
 
-    // Generate an internal request ID.
+    // Generate internal request ID.
 
     new internal_request_id = g_NextPlaytimeRequestID++;
 
     if (g_NextPlaytimeRequestID <= 0)
         g_NextPlaytimeRequestID = 1;
 
-    // Create callback for the requesting plugin.
+    // Create callback for requesting plugin.
 
     new forward_handle = CreateOneForward(
         plugin_id,
@@ -249,22 +249,17 @@ public native_get_player_playtime(plugin_id, params)
     // Store request information.
 
     g_PlaytimeForward[slot] = forward_handle;
-    g_PlaytimeRequestID[slot] = internal_request_id;
+    g_PlaytimeInternalRequestID[slot] = internal_request_id;
     g_PlaytimeExternalRequestID[slot] = external_request_id;
 
-    // Start database request.
+    // Start database query.
 
-    new result = server_database_get_playtime(
-        profile_id,
-        internal_request_id
-    );
-
-    if (!result)
+    if (!server_database_get_playtime(profile_id, internal_request_id))
     {
-        DestroyForward(g_PlaytimeForward[slot]);
+        DestroyForward(forward_handle);
 
         g_PlaytimeForward[slot] = -1;
-        g_PlaytimeRequestID[slot] = 0;
+        g_PlaytimeInternalRequestID[slot] = 0;
         g_PlaytimeExternalRequestID[slot] = 0;
 
         return 0;
@@ -274,12 +269,12 @@ public native_get_player_playtime(plugin_id, params)
 }
 
 // ==========================================
-// PLAYTIME DATABASE CALLBACK
+// DATABASE PLAYTIME CALLBACK
 // ==========================================
 
 public MS_OnPlayerPlaytimeLoaded(
     internal_request_id,
-    player_id,
+    profile_id,
     total_playtime,
     session_count,
     last_session
@@ -287,7 +282,7 @@ public MS_OnPlayerPlaytimeLoaded(
 {
     for (new i = 0; i < MAX_PENDING_PLAYTIME_REQUESTS; i++)
     {
-        if (g_PlaytimeRequestID[i] != internal_request_id)
+        if (g_PlaytimeInternalRequestID[i] != internal_request_id)
             continue;
 
         if (g_PlaytimeForward[i] < 0)
@@ -296,7 +291,7 @@ public MS_OnPlayerPlaytimeLoaded(
         new forward_handle = g_PlaytimeForward[i];
         new external_request_id = g_PlaytimeExternalRequestID[i];
 
-        // Execute callback in the requesting plugin.
+        // Execute callback in requesting plugin.
 
         new callback_result;
 
@@ -304,7 +299,7 @@ public MS_OnPlayerPlaytimeLoaded(
             forward_handle,
             callback_result,
             external_request_id,
-            player_id,
+            profile_id,
             total_playtime,
             session_count,
             last_session
@@ -315,7 +310,7 @@ public MS_OnPlayerPlaytimeLoaded(
         DestroyForward(forward_handle);
 
         g_PlaytimeForward[i] = -1;
-        g_PlaytimeRequestID[i] = 0;
+        g_PlaytimeInternalRequestID[i] = 0;
         g_PlaytimeExternalRequestID[i] = 0;
 
         return;
