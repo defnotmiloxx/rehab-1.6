@@ -8,7 +8,7 @@
 // DATABASE CONFIGURATION
 // ==========================================
 
-#define DATABASE_NAME       "miloxserver"
+#define DATABASE_NAME       "rehab"
 #define DATABASE_VERSION    2
 
 // ==========================================
