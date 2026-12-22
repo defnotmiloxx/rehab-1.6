@@ -1,0 +1,8 @@
+{
+    "amxxPawnAllIn.projectLocalIncludePaths": [
+        "D:/Projects/CSSERVER/server/cstrike/addons/amxmodx/scripting/include",
+        "D:/Projects/CSSERVER/source"
+    ],
+    "amxxPawnAllIn.globalIncludePaths": [],
+    "amxxPawnAllIn.globalCompilerPath": "D:/Projects/CSSERVER/server/cstrike/addons/amxmodx/scripting/amxxpc.exe"
+}
