@@ -49,18 +49,8 @@ public plugin_init()
     );
 
     g_pBotNames[0] = register_cvar(
-        "rehab_specbot_name1",
-        "[REHAB] Spectator"
-    );
-
-    g_pBotNames[1] = register_cvar(
-        "rehab_specbot_name2",
-        "[REHAB] Community"
-    );
-
-    g_pBotNames[2] = register_cvar(
-        "rehab_specbot_name3",
-        "[REHAB] Observer"
+        "rehab_specbot_name0",
+        "[REHAB] Discord kozosseg: discord.gg/APhAMUhbPB"
     );
 
     // ==========================================
