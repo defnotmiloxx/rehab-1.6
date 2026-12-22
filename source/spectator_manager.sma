@@ -50,7 +50,7 @@ public plugin_init()
 
     g_pBotNames[0] = register_cvar(
         "rehab_specbot_name1",
-        ".:[REHAB - DD2]\\:."
+        ".:[REHAB - DD2]:."
     );
 
     g_pBotNames[1] = register_cvar(
