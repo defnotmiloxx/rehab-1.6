@@ -2,11 +2,11 @@
 #include <amxmodx>
 #include <amxmisc>
 
-#include "database_api.inc"
+#include "server_core.inc"
 
-#define PLUGIN_NAME    "Playtime API Test"
-#define PLUGIN_VERSION "1.0.0"
-#define PLUGIN_AUTHOR  "Server Development"
+#define PLUGIN_NAME    "REHAB Playtime API Test"
+#define PLUGIN_VERSION "1.1.0"
+#define PLUGIN_AUTHOR  "REHAB Development"
 
 new g_RequestID = 0;
 
@@ -50,15 +50,9 @@ public cmd_server_playtime(id, level, cid)
         return PLUGIN_HANDLED;
     }
 
-    if (!server_database_is_ready())
-    {
-        console_print(id, "[PLAYTIME] Az adatbazis meg nem elerheto.");
-        return PLUGIN_HANDLED;
-    }
-
     g_RequestID++;
 
-    if (!server_database_get_playtime(profile_id, g_RequestID))
+    if (!server_core_get_player_playtime(profile_id, g_RequestID))
     {
         console_print(id, "[PLAYTIME] A lekerdezes inditasa sikertelen.");
         return PLUGIN_HANDLED;
@@ -66,7 +60,7 @@ public cmd_server_playtime(id, level, cid)
 
     console_print(
         id,
-        "[PLAYTIME] Jatekido-lekerdezes elinditva. Profil: %d | Keresszam: %d",
+        "[PLAYTIME] Core API lekerdezes elinditva. Profil: %d | Keresszam: %d",
         profile_id,
         g_RequestID
     );
@@ -78,7 +72,7 @@ public cmd_server_playtime(id, level, cid)
 // PLAYTIME CALLBACK
 // ==========================================
 
-public MS_OnPlayerPlaytimeLoaded(
+public SC_OnPlayerPlaytimeLoaded(
     request_id,
     player_id,
     total_playtime,
