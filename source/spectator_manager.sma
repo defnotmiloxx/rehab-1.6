@@ -50,7 +50,7 @@ public plugin_init()
 
     g_pBotNames[0] = register_cvar(
         "rehab_specbot_name0",
-        "[REHAB] Discord kozosseg: discord.gg/APhAMUhbPB"
+        "discord.gg/APhAMUhbPB"
     );
 
     // ==========================================
