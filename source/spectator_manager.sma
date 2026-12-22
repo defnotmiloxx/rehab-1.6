@@ -4,7 +4,7 @@
 #include <cstrike>
 
 #define PLUGIN_NAME    "REHAB Spectator Bot Manager"
-#define PLUGIN_VERSION "1.0.0"
+#define PLUGIN_VERSION "1.0.1"
 #define PLUGIN_AUTHOR  "REHAB Development"
 
 #define MAX_SPEC_BOTS 3
@@ -45,12 +45,22 @@ public plugin_init()
 
     g_pBotCount = register_cvar(
         "rehab_specbot_count",
-        "2"
+        "3"
     );
 
     g_pBotNames[0] = register_cvar(
-        "rehab_specbot_name0",
+        "rehab_specbot_name1",
+        ".:[REHAB - DD2]\\:."
+    );
+
+    g_pBotNames[1] = register_cvar(
+        "rehab_specbot_name2",
         "discord.gg/APhAMUhbPB"
+    );
+
+    g_pBotNames[2] = register_cvar(
+        "rehab_specbot_name3",
+        "Made by miloxx, with <3!"
     );
 
     // ==========================================
@@ -69,27 +79,27 @@ public plugin_init()
 
     g_pAds[0] = register_cvar(
         "rehab_specbot_ad1",
-        "[REHAB] Csatlakozz Discord kozossegunkhoz!"
+        "Csatlakozz: discord.gg/APhAMUhbPB"
     );
 
     g_pAds[1] = register_cvar(
         "rehab_specbot_ad2",
-        "[REHAB] Discord: discord.gg/SAJATLINK"
+        "Discord: discord.gg/APhAMUhbPB"
     );
 
     g_pAds[2] = register_cvar(
         "rehab_specbot_ad3",
-        "[REHAB] Udvozol a REHAB kozosseg!"
+        ".:[REHAB - DD2]\\:."
     );
 
     g_pAds[3] = register_cvar(
         "rehab_specbot_ad4",
-        "[REHAB] Jo jatekot es kellemes idotoltest!"
+        "Made by miloxx, with <3!"
     );
 
     g_pAds[4] = register_cvar(
         "rehab_specbot_ad5",
-        "[REHAB] Ismerd meg kozossegunket Discordon!"
+        "Csatlakozz a REHAB Discordhoz: discord.gg/APhAMUhbPB"
     );
 
     // ==========================================
@@ -130,8 +140,15 @@ public plugin_init()
         "b"
     );
 
+    new Float:adInterval = get_pcvar_float(g_pAdInterval);
+
+    if (adInterval < 10.0)
+    {
+        adInterval = 10.0;
+    }
+
     set_task(
-        90.0,
+        adInterval,
         "Task_Advertisement",
         TASK_ADS,
         "",
