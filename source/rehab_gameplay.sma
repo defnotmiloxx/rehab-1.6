@@ -17,6 +17,8 @@ native rehab_get_xp(id);
 native rehab_get_level(id);
 native rehab_get_cases(id);
 native rehab_add_cases(id, amount);
+native rehab_get_cash(id);
+native rehab_add_cash(id, amount);
 
 native rehab_get_inv_count(id);
 native rehab_get_item_db_id(id, idx);
@@ -24,9 +26,20 @@ native rehab_get_item_skin(id, idx);
 native rehab_is_item_stattrak(id, idx);
 native rehab_get_item_st_kills(id, idx);
 native rehab_grant_item(id, skin_id, is_stattrak);
+native rehab_remove_item(id, idx);
+native rehab_transfer_item(from_id, to_id, idx);
 native rehab_get_equipped_idx(id, slot);
 native rehab_set_equipped_idx(id, slot, idx);
 native rehab_set_active_st(id, st_kills);
+native rehab_mkt_count();
+native rehab_mkt_get_id(m);
+native rehab_mkt_get_skin(m);
+native rehab_mkt_is_stattrak(m);
+native rehab_mkt_get_price(m);
+native rehab_mkt_is_mine(id, m);
+native rehab_mkt_get_seller(m, name[], len);
+native rehab_mkt_list_item(id, idx, price);
+native rehab_mkt_buy_item(id, m);
 
 native rehab_hud_get_main(id);
 native rehab_hud_toggle_main(id);
@@ -35,7 +48,7 @@ native rehab_hud_toggle_dmg(id);
 native rehab_hud_get_assists(id);
 
 #define PLUGIN_NAME    "REHAB Unified Gameplay"
-#define PLUGIN_VERSION "7.1.0"
+#define PLUGIN_VERSION "8.0.0"
 #define PLUGIN_AUTHOR  "miloxx"
 
 #define MAX_SKINS      64
@@ -60,6 +73,7 @@ new const g_BlockedBuyCmds[][] = { "buyammo1", "buyammo2", "autobuy", "rebuy", "
 
 new g_Primary[33], g_Secondary[33], bool:g_bCustomModels[33], bool:g_bOpeningCase[33];
 new g_iRollStep[33], g_iWonSkin[33], bool:g_bWonStatTrak[33], g_iSelectedSlot[33], g_pDeathFx;
+new g_iPendingListIdx[33], g_iTradeTarget[33], g_iTradeOfferFrom[33], g_iTradeOfferIdx[33];
 new Float:g_fRoundStartTime, g_iRoundNum;
 
 public plugin_precache()
@@ -119,6 +133,7 @@ register_plugin(PLUGIN_NAME, PLUGIN_VERSION, PLUGIN_AUTHOR);
 register_clcmd("rehab_menu", "Cmd_MainMenu");
 register_clcmd("spray", "Cmd_MainMenu");
 register_clcmd("say /menu", "Cmd_MainMenu");
+register_clcmd("rehab_mkt_price", "Cmd_MarketPrice");
 register_clcmd("buy", "Cmd_WeaponMenu");
 register_clcmd("buyequip", "Cmd_WeaponMenu");
 for (new i = 0; i != sizeof(g_BlockedBuyCmds); i++)
@@ -350,26 +365,18 @@ client_print_color(0, id, "^1[^4REHAB^1] ^3%s ^1kinyitott egy ladabol: ^4%s^1!",
 }
 return PLUGIN_HANDLED;
 }
-public Cmd_MainMenu(id)
-{
-if (is_user_connected(id))
-ShowMainMenu(id);
-return PLUGIN_HANDLED;
-}
 
-public Cmd_WeaponMenu(id)
-{
-if (is_user_connected(id) && CanChangeWeapons(id))
-ShowWeaponMenu(id);
-return PLUGIN_HANDLED;
-}
-
+public Cmd_MainMenu(id) { if (is_user_connected(id)) ShowMainMenu(id); return PLUGIN_HANDLED; }
+public Cmd_WeaponMenu(id) { if (is_user_connected(id) && CanChangeWeapons(id)) ShowWeaponMenu(id); return PLUGIN_HANDLED; }
 ShowMainMenu(id)
 {
-new menu = menu_create("^n^n^n^n^n^n^n^n^n^n^n^n\rR E H A B \w| \r M E N U", "MainMenu_Handler");
+new menu = menu_create(fmt("^n^n^n^n^n^n^n^n^n^n^n^n\rR E H A B \w| \r M E N U ^n\yEgyenleg: \w$%d", rehab_get_cash(id)), "MainMenu_Handler");
 menu_additem(menu, "\y[Fegyvervalaszto]", "weapons");
 menu_additem(menu, fmt("\y[Ladanyitas] \w(%d db)", rehab_get_cases(id)), "case");
+menu_additem(menu, "\y[Lada Vasarlas] \w($2500)", "buycase");
 menu_additem(menu, fmt("\y[Raktar / Skinek] \w(%d db)", rehab_get_inv_count(id)), "inventory");
+menu_additem(menu, fmt("\y[Piac / Adas-vetel] \w(%d db)", rehab_mkt_count()), "market");
+menu_additem(menu, "\y[Csere Jatekossal]", "trade");
 menu_additem(menu, "\y[Jatekosinfo]", "profile");
 menu_additem(menu, "\y[Statisztikak]", "stats");
 menu_additem(menu, "\y[Beallitasok]^n", "settings");
@@ -382,11 +389,24 @@ public MainMenu_Handler(id, menu, item)
 {
 if (item != MENU_EXIT)
 {
-new szInfo[16];
-menu_item_getinfo(menu, item, _, szInfo, charsmax(szInfo));
+new szInfo[16]; menu_item_getinfo(menu, item, _, szInfo, charsmax(szInfo));
 if (equal(szInfo, "weapons")) { if (CanChangeWeapons(id)) ShowWeaponMenu(id); }
 else if (equal(szInfo, "case")) StartCaseOpen(id);
+else if (equal(szInfo, "buycase"))
+{
+if (2500 > rehab_get_cash(id))
+client_print_color(id, print_team_default, "^1[^4REHAB^1] ^3Nincs eleg penzed a lada vasarlashoz! ^1(Szukseges: ^4$2500^1)");
+else
+{
+rehab_add_cash(id, -2500);
+rehab_add_cases(id, 1);
+client_print_color(id, print_team_default, "^1[^4REHAB^1] ^3Vasaroltal ^41 db REHAB Ladat ^1(-$2500)!");
+}
+ShowMainMenu(id);
+}
 else if (equal(szInfo, "inventory")) ShowInventorySlotsMenu(id);
+else if (equal(szInfo, "market")) ShowMarketCategoryMenu(id);
+else if (equal(szInfo, "trade")) ShowTradeTargetMenu(id);
 else if (equal(szInfo, "profile")) ShowProfileMenu(id);
 else if (equal(szInfo, "stats")) ShowStatsMenu(id);
 else if (equal(szInfo, "settings")) ShowSettingsMenu(id);
@@ -408,84 +428,57 @@ new iSkin = rehab_get_item_skin(id, idx);
 if (iSkin >= 0 && g_iSkinCount > iSkin)
 {
 if (rehab_is_item_stattrak(id, idx))
-formatex(szItem, charsmax(szItem), "\w%s \y[ST %s | %d oles]", g_szSlotNames[i], g_SkinList[iSkin][Skin_Name], rehab_get_item_st_kills(id, idx));
+formatex(szItem, charsmax(szItem), "\y[%s] \wStatTrak %s (%d oles)", g_szSlotNames[i], g_SkinList[iSkin][Skin_Name], rehab_get_item_st_kills(id, idx));
 else
-formatex(szItem, charsmax(szItem), "\w%s \y[%s]", g_szSlotNames[i], g_SkinList[iSkin][Skin_Name]);
+formatex(szItem, charsmax(szItem), "\y[%s] \w%s", g_szSlotNames[i], g_SkinList[iSkin][Skin_Name]);
 }
-else
-formatex(szItem, charsmax(szItem), "\w%s \d[Alap]", g_szSlotNames[i]);
+else formatex(szItem, charsmax(szItem), "\y[%s] \dAlapertelmezett", g_szSlotNames[i]);
 }
-else
-formatex(szItem, charsmax(szItem), "\w%s \d[Alap]", g_szSlotNames[i]);
-
+else formatex(szItem, charsmax(szItem), "\y[%s] \dAlapertelmezett", g_szSlotNames[i]);
 num_to_str(i, szInfo, charsmax(szInfo));
 menu_additem(menu, szItem, szInfo);
 }
 menu_setprop(menu, MPROP_PERPAGE, 7);
-menu_setprop(menu, MPROP_BACKNAME, "Elozo oldal");
-menu_setprop(menu, MPROP_NEXTNAME, "Kovetkezo oldal");
-menu_setprop(menu, MPROP_EXITNAME, "Vissza");
+menu_setprop(menu, MPROP_BACKNAME, "\yElozo oldal");
+menu_setprop(menu, MPROP_NEXTNAME, "\yKovetkezo oldal");
+menu_setprop(menu, MPROP_EXITNAME, "\rVissza");
 menu_display(id, menu);
 }
 
 public InvSlots_Handler(id, menu, item)
 {
-if (item == MENU_EXIT)
-{
-menu_destroy(menu);
-ShowMainMenu(id);
-return PLUGIN_HANDLED;
-}
-new szInfo[8];
-menu_item_getinfo(menu, item, _, szInfo, charsmax(szInfo));
-menu_destroy(menu);
+if (item == MENU_EXIT) { menu_destroy(menu); ShowMainMenu(id); return PLUGIN_HANDLED; }
+new szInfo[8]; menu_item_getinfo(menu, item, _, szInfo, charsmax(szInfo)); menu_destroy(menu);
 new iSlot = str_to_num(szInfo);
-if (iSlot >= 0 && MAX_SLOTS > iSlot)
-{
-g_iSelectedSlot[id] = iSlot;
-ShowSlotSkinsMenu(id, iSlot);
-}
+if (iSlot >= 0 && MAX_SLOTS > iSlot) { g_iSelectedSlot[id] = iSlot; ShowSlotSkinsMenu(id, iSlot); }
 return PLUGIN_HANDLED;
 }
+
 ShowSlotSkinsMenu(id, iSlot)
 {
 new menu = menu_create("^n^n^n^n^n^n^n^n^n^n^n^n\rR E H A B \w| \r S K I N E K", "SlotSkins_Handler");
 new iEqIdx = rehab_get_equipped_idx(id, iSlot);
-menu_additem(menu, iEqIdx == -1 ? "\yAlapertelmezett \r[Felszerelve]" : "\wAlapertelmezett", "-1");
+menu_additem(menu, iEqIdx == -1 ? "\y[Alapertelmezett] \r[Felszerelve]" : "\y[Alapertelmezett]", "-1");
 
 new szItem[112], szInfo[8], iTotal = rehab_get_inv_count(id);
 for (new idx = 0; idx != iTotal; idx++)
 {
 new iSkin = rehab_get_item_skin(id, idx);
 if (iSkin == -1 || iSkin >= g_iSkinCount || g_SkinList[iSkin][Skin_Slot] != iSlot) continue;
-
-new iDbId = rehab_get_item_db_id(id, idx);
-new bool:bSt = bool:rehab_is_item_stattrak(id, idx);
-new iStKills = rehab_get_item_st_kills(id, idx);
+new iDbId = rehab_get_item_db_id(id, idx), bool:bSt = bool:rehab_is_item_stattrak(id, idx), iStKills = rehab_get_item_st_kills(id, idx);
 
 if (bSt)
-{
-if (iEqIdx == idx)
-formatex(szItem, charsmax(szItem), "%s \y#%d ST %s \w(%d oles) \r[Felszerelve]", g_szRarityTags[g_SkinList[iSkin][Skin_Rarity]], iDbId, g_SkinList[iSkin][Skin_Name], iStKills);
+formatex(szItem, charsmax(szItem), iEqIdx == idx ? "%s \y[#%d StatTrak %s] \w(%d oles) \r[Felszerelve]" : "%s \y[#%d StatTrak %s] \w(%d oles)", g_szRarityTags[g_SkinList[iSkin][Skin_Rarity]], iDbId, g_SkinList[iSkin][Skin_Name], iStKills);
 else
-formatex(szItem, charsmax(szItem), "%s \w#%d \yST %s \w(%d oles)", g_szRarityTags[g_SkinList[iSkin][Skin_Rarity]], iDbId, g_SkinList[iSkin][Skin_Name], iStKills);
-}
-else
-{
-if (iEqIdx == idx)
-formatex(szItem, charsmax(szItem), "%s \y#%d %s \r[Felszerelve]", g_szRarityTags[g_SkinList[iSkin][Skin_Rarity]], iDbId, g_SkinList[iSkin][Skin_Name]);
-else
-formatex(szItem, charsmax(szItem), "%s \w#%d %s", g_szRarityTags[g_SkinList[iSkin][Skin_Rarity]], iDbId, g_SkinList[iSkin][Skin_Name]);
-}
+formatex(szItem, charsmax(szItem), iEqIdx == idx ? "%s \y[#%d %s] \r[Felszerelve]" : "%s \y[#%d %s]", g_szRarityTags[g_SkinList[iSkin][Skin_Rarity]], iDbId, g_SkinList[iSkin][Skin_Name]);
 
 num_to_str(idx, szInfo, charsmax(szInfo));
 menu_additem(menu, szItem, szInfo);
 }
-
 menu_setprop(menu, MPROP_PERPAGE, 7);
-menu_setprop(menu, MPROP_BACKNAME, "Elozo oldal");
-menu_setprop(menu, MPROP_NEXTNAME, "Kovetkezo oldal");
-menu_setprop(menu, MPROP_EXITNAME, "Vissza");
+menu_setprop(menu, MPROP_BACKNAME, "\yElozo oldal");
+menu_setprop(menu, MPROP_NEXTNAME, "\yKovetkezo oldal");
+menu_setprop(menu, MPROP_EXITNAME, "\rVissza");
 menu_display(id, menu);
 }
 
@@ -495,37 +488,280 @@ if (item == MENU_EXIT) { menu_destroy(menu); ShowInventorySlotsMenu(id); return 
 new szInfo[8]; menu_item_getinfo(menu, item, _, szInfo, charsmax(szInfo)); menu_destroy(menu);
 new iSlot = g_iSelectedSlot[id], idx = str_to_num(szInfo);
 
-if (idx == -1)
-{
-rehab_set_equipped_idx(id, iSlot, -1);
-client_print_color(id, print_team_default, "^1[^4REHAB^1] ^3Alapertelmezett skin beallitva.");
-}
-else if (idx >= 0 && rehab_get_inv_count(id) > idx)
-{
-new iSkin = rehab_get_item_skin(id, idx);
-if (iSkin >= 0 && g_iSkinCount > iSkin)
-{
-rehab_set_equipped_idx(id, iSlot, idx);
-if (rehab_is_item_stattrak(id, idx))
-client_print_color(id, print_team_default, "^1[^4REHAB^1] ^3Felszerelve: ^4#%d StatTrak %s ^1(%d oles)", rehab_get_item_db_id(id, idx), g_SkinList[iSkin][Skin_Name], rehab_get_item_st_kills(id, idx));
-else
-client_print_color(id, print_team_default, "^1[^4REHAB^1] ^3Felszerelve: ^4#%d %s", rehab_get_item_db_id(id, idx), g_SkinList[iSkin][Skin_Name]);
-}
-}
-
-ShowSlotSkinsMenu(id, iSlot);
+if (idx == -1) { rehab_set_equipped_idx(id, iSlot, -1); client_print_color(id, print_team_default, "^1[^4REHAB^1] ^3Alapertelmezett skin beallitva."); ShowSlotSkinsMenu(id, iSlot); }
+else if (idx >= 0 && rehab_get_inv_count(id) > idx) ShowItemActionMenu(id, idx);
 return PLUGIN_HANDLED;
 }
 
+GetQuickSellPrice(iRarity, bool:bSt)
+{
+new iBase = 400;
+if (iRarity == RARITY_RARE) iBase = 1200;
+else if (iRarity == RARITY_EPIC) iBase = 3500;
+else if (iRarity == RARITY_LEGENDARY) iBase = 10000;
+return bSt ? (iBase * 3) / 2 : iBase;
+}
+
+ShowItemActionMenu(id, idx)
+{
+new iSkin = rehab_get_item_skin(id, idx);
+if (iSkin == -1 || iSkin >= g_iSkinCount) { ShowInventorySlotsMenu(id); return; }
+g_iPendingListIdx[id] = idx;
+new bool:bSt = bool:rehab_is_item_stattrak(id, idx), iQuick = GetQuickSellPrice(g_SkinList[iSkin][Skin_Rarity], bSt);
+
+new menu = menu_create(fmt("^n^n^n^n^n^n^n^n^n^n^n^n\rR E H A B \w| \r T A R G Y ^n\y#%d %s%s", rehab_get_item_db_id(id, idx), bSt ? "StatTrak " : "", g_SkinList[iSkin][Skin_Name]), "ItemAction_Handler");
+menu_additem(menu, "\y[Felszereles]", "equip");
+menu_additem(menu, "\y[Eladas a Piacon] \w(Sajat ar)", "list");
+menu_additem(menu, fmt("\y[Gyorseladas] \w(+$%d)^n", iQuick), "quick");
+menu_additem(menu, "\rVissza", "back");
+menu_setprop(menu, MPROP_PERPAGE, 0);
+menu_display(id, menu);
+}
+
+public ItemAction_Handler(id, menu, item)
+{
+if (item != MENU_EXIT)
+{
+new szInfo[16]; menu_item_getinfo(menu, item, _, szInfo, charsmax(szInfo));
+new idx = g_iPendingListIdx[id];
+if (idx >= 0 && rehab_get_inv_count(id) > idx)
+{
+new iSkin = rehab_get_item_skin(id, idx), iSlot = g_SkinList[iSkin][Skin_Slot], bool:bSt = bool:rehab_is_item_stattrak(id, idx);
+if (equal(szInfo, "equip"))
+{
+rehab_set_equipped_idx(id, iSlot, idx);
+client_print_color(id, print_team_default, "^1[^4REHAB^1] ^3Felszerelve: ^4#%d %s%s", rehab_get_item_db_id(id, idx), bSt ? "StatTrak " : "", g_SkinList[iSkin][Skin_Name]);
+ShowSlotSkinsMenu(id, iSlot);
+}
+else if (equal(szInfo, "list"))
+{
+client_print_color(id, print_team_default, "^1[^4REHAB^1] ^3Ird be a kivant eladasi arat ($100 - $999999)!");
+client_cmd(id, "messagemode rehab_mkt_price");
+}
+else if (equal(szInfo, "quick"))
+{
+new iQuick = GetQuickSellPrice(g_SkinList[iSkin][Skin_Rarity], bSt);
+if (rehab_remove_item(id, idx))
+{
+rehab_add_cash(id, iQuick);
+client_print_color(id, print_team_default, "^1[^4REHAB^1] ^3Gyorseladas sikeres: ^4+$%d", iQuick);
+}
+ShowSlotSkinsMenu(id, iSlot);
+}
+else ShowSlotSkinsMenu(id, iSlot);
+}
+else ShowInventorySlotsMenu(id);
+}
+menu_destroy(menu);
+return PLUGIN_HANDLED;
+}
+public Cmd_MarketPrice(id)
+{
+if (!is_user_connected(id)) return PLUGIN_HANDLED;
+new szArg[16]; read_argv(1, szArg, charsmax(szArg)); remove_quotes(szArg); trim(szArg);
+new iPrice = str_to_num(szArg), idx = g_iPendingListIdx[id];
+if (100 > iPrice || iPrice > 999999)
+{
+client_print_color(id, print_team_default, "^1[^4REHAB^1] ^3Ervenytelen ar! ^1(Minimum: ^4$100^1, Maximum: ^4$999999^1)");
+return PLUGIN_HANDLED;
+}
+if (idx >= 0 && rehab_get_inv_count(id) > idx)
+{
+new iSkin = rehab_get_item_skin(id, idx), bool:bSt = bool:rehab_is_item_stattrak(id, idx);
+if (rehab_mkt_list_item(id, idx, iPrice))
+client_print_color(id, print_team_default, "^1[^4REHAB^1] ^3Meghirdetve a piacon: ^4%s%s ^1- ^4$%d ^1(StatTrak nullazva)", bSt ? "StatTrak " : "", g_SkinList[iSkin][Skin_Name], iPrice);
+}
+return PLUGIN_HANDLED;
+}
+
+ShowMarketCategoryMenu(id)
+{
+new menu = menu_create(fmt("^n^n^n^n^n^n^n^n^n^n^n^n\rR E H A B \w| \r P I A C ^n\yEgyenleg: \w$%d", rehab_get_cash(id)), "MktCat_Handler");
+new szItem[64], szInfo[4], iTotal = rehab_mkt_count();
+for (new s = 0; s != MAX_SLOTS; s++)
+{
+new iCnt = 0;
+for (new m = 0; m != iTotal; m++)
+{
+new iSkin = rehab_mkt_get_skin(m);
+if (iSkin >= 0 && g_iSkinCount > iSkin && g_SkinList[iSkin][Skin_Slot] == s) iCnt++;
+}
+formatex(szItem, charsmax(szItem), "\y[%s] \w(%d elado)", g_szSlotNames[s], iCnt);
+num_to_str(s, szInfo, charsmax(szInfo));
+menu_additem(menu, szItem, szInfo);
+}
+menu_setprop(menu, MPROP_PERPAGE, 7);
+menu_setprop(menu, MPROP_BACKNAME, "\yElozo oldal");
+menu_setprop(menu, MPROP_NEXTNAME, "\yKovetkezo oldal");
+menu_setprop(menu, MPROP_EXITNAME, "\rVissza");
+menu_display(id, menu);
+}
+
+public MktCat_Handler(id, menu, item)
+{
+if (item == MENU_EXIT) { menu_destroy(menu); ShowMainMenu(id); return PLUGIN_HANDLED; }
+new szInfo[8]; menu_item_getinfo(menu, item, _, szInfo, charsmax(szInfo)); menu_destroy(menu);
+new iSlot = str_to_num(szInfo);
+if (iSlot >= 0 && MAX_SLOTS > iSlot) { g_iSelectedSlot[id] = iSlot; ShowMarketListingsMenu(id, iSlot); }
+return PLUGIN_HANDLED;
+}
+
+ShowMarketListingsMenu(id, iSlot)
+{
+new menu = menu_create(fmt("^n^n^n^n^n^n^n^n^n^n^n^n\rR E H A B \w| \r P I A C ^n\yEgyenleg: \w$%d", rehab_get_cash(id)), "MktList_Handler");
+new szItem[112], szInfo[8], szSeller[32], iTotal = rehab_mkt_count(), iAdded = 0;
+for (new m = 0; m != iTotal; m++)
+{
+new iSkin = rehab_mkt_get_skin(m);
+if (iSkin == -1 || iSkin >= g_iSkinCount || g_SkinList[iSkin][Skin_Slot] != iSlot) continue;
+new bool:bSt = bool:rehab_mkt_is_stattrak(m), iPrice = rehab_mkt_get_price(m), bool:bMine = bool:rehab_mkt_is_mine(id, m);
+rehab_mkt_get_seller(m, szSeller, charsmax(szSeller));
+if (bMine)
+formatex(szItem, charsmax(szItem), "%s \y[%s%s] \w$%d \r[Visszavonas]", g_szRarityTags[g_SkinList[iSkin][Skin_Rarity]], bSt ? "StatTrak " : "", g_SkinList[iSkin][Skin_Name], iPrice);
+else
+formatex(szItem, charsmax(szItem), "%s \y[%s%s] \w$%d \d(%s)", g_szRarityTags[g_SkinList[iSkin][Skin_Rarity]], bSt ? "StatTrak " : "", g_SkinList[iSkin][Skin_Name], iPrice, szSeller);
+num_to_str(m, szInfo, charsmax(szInfo));
+menu_additem(menu, szItem, szInfo);
+iAdded++;
+}
+if (iAdded == 0) menu_additem(menu, "\dNincs elado skin ebben a kategoriaban.", "-1");
+menu_setprop(menu, MPROP_PERPAGE, 7);
+menu_setprop(menu, MPROP_BACKNAME, "\yElozo oldal");
+menu_setprop(menu, MPROP_NEXTNAME, "\yKovetkezo oldal");
+menu_setprop(menu, MPROP_EXITNAME, "\rVissza");
+menu_display(id, menu);
+}
+
+public MktList_Handler(id, menu, item)
+{
+if (item == MENU_EXIT) { menu_destroy(menu); ShowMarketCategoryMenu(id); return PLUGIN_HANDLED; }
+new szInfo[8]; menu_item_getinfo(menu, item, _, szInfo, charsmax(szInfo)); menu_destroy(menu);
+new m = str_to_num(szInfo), iSlot = g_iSelectedSlot[id];
+if (m >= 0 && rehab_mkt_count() > m)
+{
+new iSkin = rehab_mkt_get_skin(m), bool:bSt = bool:rehab_mkt_is_stattrak(m), iPrice = rehab_mkt_get_price(m);
+new iRes = rehab_mkt_buy_item(id, m);
+if (iRes == 1)
+client_print_color(id, print_team_default, "^1[^4REHAB^1] ^3Megvasaroltad: ^4%s%s ^1(-$%d)!", bSt ? "StatTrak " : "", g_SkinList[iSkin][Skin_Name], iPrice);
+else if (iRes == 2)
+client_print_color(id, print_team_default, "^1[^4REHAB^1] ^3Visszavontad a hirdetest: ^4%s%s", bSt ? "StatTrak " : "", g_SkinList[iSkin][Skin_Name]);
+else if (iRes == -1)
+client_print_color(id, print_team_default, "^1[^4REHAB^1] ^3Nincs eleg penzed! ^1(Szukseges: ^4$%d^1)", iPrice);
+}
+ShowMarketListingsMenu(id, iSlot);
+return PLUGIN_HANDLED;
+}
+
+ShowTradeTargetMenu(id)
+{
+new menu = menu_create("^n^n^n^n^n^n^n^n^n^n^n^n\rR E H A B \w| \r C S E R E", "TradeTarget_Handler");
+new iPlayers[32], iNum, szName[32], szInfo[4], iAdded = 0;
+get_players(iPlayers, iNum, "ch");
+for (new i = 0; i != iNum; i++)
+{
+new t = iPlayers[i];
+if (t == id) continue;
+server_core_get_player_name(t, szName, charsmax(szName));
+num_to_str(t, szInfo, charsmax(szInfo));
+menu_additem(menu, fmt("\y[%s]", szName), szInfo);
+iAdded++;
+}
+if (iAdded == 0) menu_additem(menu, "\dNincs mas elerheto jatekos.", "-1");
+menu_setprop(menu, MPROP_PERPAGE, 7);
+menu_setprop(menu, MPROP_BACKNAME, "\yElozo oldal");
+menu_setprop(menu, MPROP_NEXTNAME, "\yKovetkezo oldal");
+menu_setprop(menu, MPROP_EXITNAME, "\rVissza");
+menu_display(id, menu);
+}
+
+public TradeTarget_Handler(id, menu, item)
+{
+if (item == MENU_EXIT) { menu_destroy(menu); ShowMainMenu(id); return PLUGIN_HANDLED; }
+new szInfo[8]; menu_item_getinfo(menu, item, _, szInfo, charsmax(szInfo)); menu_destroy(menu);
+new target = str_to_num(szInfo);
+if (target > 0 && is_user_connected(target)) { g_iTradeTarget[id] = target; ShowTradeItemMenu(id); }
+else ShowMainMenu(id);
+return PLUGIN_HANDLED;
+}
+
+ShowTradeItemMenu(id)
+{
+new menu = menu_create("^n^n^n^n^n^n^n^n^n^n^n^n\rR E H A B \w| \r C S E R E", "TradeItem_Handler");
+new szItem[96], szInfo[8], iTotal = rehab_get_inv_count(id);
+for (new idx = 0; idx != iTotal; idx++)
+{
+new iSkin = rehab_get_item_skin(id, idx);
+if (iSkin == -1 || iSkin >= g_iSkinCount) continue;
+new bool:bSt = bool:rehab_is_item_stattrak(id, idx);
+formatex(szItem, charsmax(szItem), "%s \y[#%d %s%s]", g_szRarityTags[g_SkinList[iSkin][Skin_Rarity]], rehab_get_item_db_id(id, idx), bSt ? "StatTrak " : "", g_SkinList[iSkin][Skin_Name]);
+num_to_str(idx, szInfo, charsmax(szInfo));
+menu_additem(menu, szItem, szInfo);
+}
+if (iTotal == 0) menu_additem(menu, "\dUres a raktarad.", "-1");
+menu_setprop(menu, MPROP_PERPAGE, 7);
+menu_setprop(menu, MPROP_BACKNAME, "\yElozo oldal");
+menu_setprop(menu, MPROP_NEXTNAME, "\yKovetkezo oldal");
+menu_setprop(menu, MPROP_EXITNAME, "\rVissza");
+menu_display(id, menu);
+}
+
+public TradeItem_Handler(id, menu, item)
+{
+if (item == MENU_EXIT) { menu_destroy(menu); ShowTradeTargetMenu(id); return PLUGIN_HANDLED; }
+new szInfo[8]; menu_item_getinfo(menu, item, _, szInfo, charsmax(szInfo)); menu_destroy(menu);
+new idx = str_to_num(szInfo), target = g_iTradeTarget[id];
+if (idx >= 0 && rehab_get_inv_count(id) > idx && target > 0 && is_user_connected(target))
+{
+new iSkin = rehab_get_item_skin(id, idx), bool:bSt = bool:rehab_is_item_stattrak(id, idx);
+new szFrom[32], szTo[32];
+server_core_get_player_name(id, szFrom, charsmax(szFrom));
+server_core_get_player_name(target, szTo, charsmax(szTo));
+
+g_iTradeOfferFrom[target] = id;
+g_iTradeOfferIdx[target] = idx;
+
+client_print_color(id, print_team_default, "^1[^4REHAB^1] ^3Csere ajanlat elkuldve: ^4%s ^1(%s%s)", szTo, bSt ? "StatTrak " : "", g_SkinList[iSkin][Skin_Name]);
+client_print_color(target, print_team_default, "^1[^4REHAB^1] ^3%s ^1csere ajanlatot kuldott: ^4%s%s", szFrom, bSt ? "StatTrak " : "", g_SkinList[iSkin][Skin_Name]);
+
+new offerMenu = menu_create(fmt("^n^n^n^n^n^n^n^n^n^n^n^n\rR E H A B \w| \r A J A N L A T ^n\y%s: \w%s%s", szFrom, bSt ? "StatTrak " : "", g_SkinList[iSkin][Skin_Name]), "TradeOffer_Handler");
+menu_additem(offerMenu, "\y[Elfogadas] \w(StatTrak nullazodik)", "accept");
+menu_additem(offerMenu, "\r[Elutasitas]", "decline");
+menu_setprop(offerMenu, MPROP_PERPAGE, 0);
+menu_display(target, offerMenu);
+}
+return PLUGIN_HANDLED;
+}
+
+public TradeOffer_Handler(id, menu, item)
+{
+new fromId = g_iTradeOfferFrom[id], idx = g_iTradeOfferIdx[id];
+if (item != MENU_EXIT)
+{
+new szInfo[16]; menu_item_getinfo(menu, item, _, szInfo, charsmax(szInfo));
+if (equal(szInfo, "accept") && fromId > 0 && is_user_connected(fromId) && idx >= 0 && rehab_get_inv_count(fromId) > idx)
+{
+new iSkin = rehab_get_item_skin(fromId, idx), bool:bSt = bool:rehab_is_item_stattrak(fromId, idx);
+if (rehab_transfer_item(fromId, id, idx))
+{
+client_print_color(id, print_team_default, "^1[^4REHAB^1] ^3Csere sikeres! Megkaptad: ^4%s%s ^1(StatTrak nullazva)", bSt ? "StatTrak " : "", g_SkinList[iSkin][Skin_Name]);
+client_print_color(fromId, print_team_default, "^1[^4REHAB^1] ^3Csere elfogadva: ^4%s%s", bSt ? "StatTrak " : "", g_SkinList[iSkin][Skin_Name]);
+}
+}
+else if (fromId > 0 && is_user_connected(fromId))
+client_print_color(fromId, print_team_default, "^1[^4REHAB^1] ^3A csere ajanlatot elutasitottak.");
+}
+menu_destroy(menu);
+return PLUGIN_HANDLED;
+}
 ShowProfileMenu(id)
 {
 new szName[32], szLine[96]; server_core_get_player_name(id, szName, charsmax(szName));
 new iSess = server_core_get_player_session_time(id), iTotal = server_core_get_player_playtime(id, 0), iLv = rehab_get_level(id), iXp = rehab_get_xp(id);
 new menu = menu_create("^n^n^n^n^n^n^n^n^n^n^n^n\rR E H A B \w| \r I N F O", "SubMenuBack_Handler");
-formatex(szLine, charsmax(szLine), "\wNev: \y%s", szName[0] ? szName : "Ismeretlen"); menu_additem(menu, szLine, "back");
-formatex(szLine, charsmax(szLine), "\wSzint: \yLv.%d \w(%d/%d XP)", iLv, iXp, iLv * 250); menu_additem(menu, szLine, "back");
-formatex(szLine, charsmax(szLine), "\wJatekido (most): \y%d perc %d mp", iSess / 60, iSess % 60); menu_additem(menu, szLine, "back");
-formatex(szLine, charsmax(szLine), "\wOsszes jatekido: \y%d ora %d perc^n", iTotal / 3600, (iTotal % 3600) / 60); menu_additem(menu, szLine, "back");
+formatex(szLine, charsmax(szLine), "\y[Nev] \w%s", szName[0] ? szName : "Ismeretlen"); menu_additem(menu, szLine, "back");
+formatex(szLine, charsmax(szLine), "\y[Szint] \wLv.%d (%d/%d XP)", iLv, iXp, iLv * 250); menu_additem(menu, szLine, "back");
+formatex(szLine, charsmax(szLine), "\y[Jatekido] \w%d perc %d mp", iSess / 60, iSess % 60); menu_additem(menu, szLine, "back");
+formatex(szLine, charsmax(szLine), "\y[Osszes ido] \w%d ora %d perc^n", iTotal / 3600, (iTotal % 3600) / 60); menu_additem(menu, szLine, "back");
 menu_additem(menu, "\rVissza", "back"); menu_setprop(menu, MPROP_PERPAGE, 0); menu_display(id, menu);
 }
 
@@ -534,10 +770,10 @@ ShowStatsMenu(id)
 new iKills = server_core_get_player_kills(id), iDeaths = server_core_get_player_deaths(id), iAssists = rehab_hud_get_assists(id);
 new Float:fKD = iDeaths > 0 ? float(iKills) / float(iDeaths) : float(iKills);
 new szLine[96], menu = menu_create("^n^n^n^n^n^n^n^n^n^n^n^n\rR E H A B \w| \r S T A T", "SubMenuBack_Handler");
-formatex(szLine, charsmax(szLine), "\wOlesek: \y%d", iKills); menu_additem(menu, szLine, "back");
-formatex(szLine, charsmax(szLine), "\wHalalok: \y%d", iDeaths); menu_additem(menu, szLine, "back");
-formatex(szLine, charsmax(szLine), "\wAsszisztok: \y%d", iAssists); menu_additem(menu, szLine, "back");
-formatex(szLine, charsmax(szLine), "\wK/D Arany: \y%.2f^n", fKD); menu_additem(menu, szLine, "back");
+formatex(szLine, charsmax(szLine), "\y[Olesek] \w%d", iKills); menu_additem(menu, szLine, "back");
+formatex(szLine, charsmax(szLine), "\y[Halalok] \w%d", iDeaths); menu_additem(menu, szLine, "back");
+formatex(szLine, charsmax(szLine), "\y[Asszisztok] \w%d", iAssists); menu_additem(menu, szLine, "back");
+formatex(szLine, charsmax(szLine), "\y[K/D Arany] \w%.2f^n", fKD); menu_additem(menu, szLine, "back");
 menu_additem(menu, "\rVissza", "back"); menu_setprop(menu, MPROP_PERPAGE, 0); menu_display(id, menu);
 }
 
@@ -546,9 +782,9 @@ public SubMenuBack_Handler(id, menu, item) { menu_destroy(menu); if (item != MEN
 ShowSettingsMenu(id)
 {
 new menu = menu_create("^n^n^n^n^n^n^n^n^n^n^n^n\rR E H A B \w| \r B E A L L I T A S", "Settings_Handler");
-menu_additem(menu, fmt("\wEgyedi HUD: %s", rehab_hud_get_main(id) ? "\y[BE]" : "\r[KI]"), "hud");
-menu_additem(menu, fmt("\wSebzes kijelzo: %s", rehab_hud_get_dmg(id) ? "\y[BE]" : "\r[KI]"), "dmg");
-menu_additem(menu, fmt("\wEgyedi fegyver skinek: %s^n", g_bCustomModels[id] ? "\y[BE]" : "\r[KI]"), "models");
+menu_additem(menu, fmt("\y[Egyedi HUD] %s", rehab_hud_get_main(id) ? "\w[BE]" : "\r[KI]"), "hud");
+menu_additem(menu, fmt("\y[Sebzes kijelzo] %s", rehab_hud_get_dmg(id) ? "\w[BE]" : "\r[KI]"), "dmg");
+menu_additem(menu, fmt("\y[Egyedi skinek] %s^n", g_bCustomModels[id] ? "\w[BE]" : "\r[KI]"), "models");
 menu_additem(menu, "\rVissza", "back"); menu_setprop(menu, MPROP_PERPAGE, 0); menu_display(id, menu);
 }
 
@@ -570,10 +806,10 @@ return PLUGIN_HANDLED;
 ShowWeaponMenu(id)
 {
 new menu = menu_create("^n^n^n^n^n^n^n^n^n^n^n^n\rR E H A B \w| \r F E G Y V E R", "WeaponMenu_Handler");
-menu_additem(menu, "\w Elsodleges Fegyver", "primary");
-menu_additem(menu, "\w Masodlagos Fegyver", "secondary");
-menu_additem(menu, "\y Mentes^n", "apply");
-menu_additem(menu, "\r Vissza", "back");
+menu_additem(menu, "\y[Elsodleges Fegyver]", "primary");
+menu_additem(menu, "\y[Masodlagos Fegyver]", "secondary");
+menu_additem(menu, "\y[Felszereles Mentes]^n", "apply");
+menu_additem(menu, "\rVissza", "back");
 menu_setprop(menu, MPROP_PERPAGE, 0); menu_display(id, menu);
 }
 
@@ -600,7 +836,7 @@ for (new i = 0; i != iMax; i++)
 {
 if (bPrimary) copy(szWpnName, charsmax(szWpnName), g_PrimaryList[i][Wpn_Name]);
 else copy(szWpnName, charsmax(szWpnName), g_SecondaryList[i][Wpn_Name]);
-formatex(szItem, charsmax(szItem), iSelected == i ? "\y%s \r[Kivalasztva]" : "\w%s", szWpnName);
+formatex(szItem, charsmax(szItem), iSelected == i ? "\y[%s] \r[Kivalasztva]" : "\y[%s]", szWpnName);
 num_to_str(i, szInfo, charsmax(szInfo)); menu_additem(menu, szItem, szInfo);
 }
 menu_additem(menu, "^n\rVissza", "back"); menu_setprop(menu, MPROP_PERPAGE, 0); menu_display(id, menu);
