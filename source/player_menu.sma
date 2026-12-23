@@ -6,11 +6,10 @@
 #include <engine>
 
 #define PLUGIN_NAME "REHAB Player Menu"
-#define PLUGIN_VERSION "1.2.0"
+#define PLUGIN_VERSION "1.3.0"
 #define PLUGIN_AUTHOR "miloxx"
 
 #define MAX_PLAYERS 32
-
 #define MAX_PRIMARY_WEAPONS 5
 #define MAX_SECONDARY_WEAPONS 3
 
@@ -25,6 +24,7 @@
 #define SECONDARY_USP 2
 
 #define TASK_LOADOUT 1000
+#define TASK_BIND 2000
 
 new g_Primary[MAX_PLAYERS + 1];
 new g_Secondary[MAX_PLAYERS + 1];
@@ -69,14 +69,15 @@ public plugin_init()
         PLUGIN_AUTHOR
     );
 
-    // Main menu command
+    // Menu commands
     register_clcmd("rehab_menu", "cmd_main_menu");
+    register_clcmd("rehab_weapon_menu", "cmd_weapon_menu");
 
-    // B button - weapon menu
+    // Default CS buy commands
     register_clcmd("buy", "cmd_weapon_menu");
     register_clcmd("buyequip", "cmd_weapon_menu");
 
-    // T button - spray impulse
+    // T button - spray impulse fallback
     register_impulse(201, "cmd_spray_menu");
 
     // Block ammunition purchases
@@ -122,11 +123,29 @@ public client_putinserver(id)
 {
     g_Primary[id] = PRIMARY_AK47;
     g_Secondary[id] = SECONDARY_DEAGLE;
+
+    remove_task(TASK_BIND + id);
+    set_task(3.0, "task_set_binds", TASK_BIND + id);
 }
 
 public client_disconnected(id)
 {
     remove_task(TASK_LOADOUT + id);
+    remove_task(TASK_BIND + id);
+}
+
+public task_set_binds(taskid)
+{
+    new id = taskid - TASK_BIND;
+
+    if (!is_user_connected(id))
+        return;
+
+    // B = Weapon Selection
+    client_cmd(id, "bind ^"b^" ^"rehab_weapon_menu^"");
+
+    // T = Player Menu
+    client_cmd(id, "bind ^"t^" ^"rehab_menu^"");
 }
 
 // ==========================================
@@ -192,12 +211,12 @@ stock show_main_menu(id)
         "main_menu_handler"
     );
 
-    menu_additem(menu, "\y[Fegyervalaszto]", "weapons");
+    menu_additem(menu, "\y[Fegyvervalaszto]", "weapons");
     menu_additem(menu, "\y[Jatekosinfo]", "profile");
     menu_additem(menu, "\y[Statisztikak]", "stats");
     menu_additem(menu, "\y[Beallitasok]", "settings");
 
-    menu_setprop(menu, MPROP_EXITNAME, "Kilépés");
+    menu_setprop(menu, MPROP_EXITNAME, "Kilepes");
     menu_display(id, menu);
 }
 
@@ -258,9 +277,9 @@ stock show_weapon_menu(id)
         "weapon_menu_handler"
     );
 
-    menu_additem(menu, "\w Elsodleges Fegyver", "primary");
-    menu_additem(menu, "\w Masodlagos Fegyver", "secondary");
-    menu_additem(menu, "\y Mentes", "apply");
+    menu_additem(menu, "\wElsodleges fegyver", "primary");
+    menu_additem(menu, "\wMasodlagos fegyver", "secondary");
+    menu_additem(menu, "\yMentes", "apply");
 
     menu_setprop(menu, MPROP_EXITNAME, "Vissza");
     menu_display(id, menu);
@@ -326,7 +345,7 @@ public weapon_menu_handler(id, menu, item)
 stock show_primary_menu(id)
 {
     new menu = menu_create(
-        "\rR E H A B \w| \r M E N U ",
+        "\rR E H A B \w| \r M E N U",
         "primary_menu_handler"
     );
 
@@ -412,7 +431,7 @@ public primary_menu_handler(id, menu, item)
 stock show_secondary_menu(id)
 {
     new menu = menu_create(
-        "\r R E H A B \w| \r M E N U ",
+        "\rR E H A B \w| \r M E N U",
         "secondary_menu_handler"
     );
 
@@ -531,7 +550,7 @@ stock give_player_loadout(id)
     client_print(
         id,
         print_center,
-        "^1[^4REHAB^1] ^3KEZDOFELSZERELES KIOSZTVA"
+        "REHAB - KEZDOFELSZERELES KIOSZTVA"
     );
 }
 
