@@ -1,30 +1,34 @@
 
 #include <amxmodx>
-#include <amxmisc>
 #include <cstrike>
 #include <fun>
 
 #define PLUGIN_NAME "REHAB Player Menu"
-#define PLUGIN_VERSION "1.0.0"
+#define PLUGIN_VERSION "1.1.0"
 #define PLUGIN_AUTHOR "miloxx"
 
-#define TASK_LOADOUT 1000
-#define TASK_BIND 2000
+#define MAX_PLAYERS 32
+
+#define MAX_PRIMARY_WEAPONS 5
+#define MAX_SECONDARY_WEAPONS 3
 
 #define PRIMARY_AK47 0
 #define PRIMARY_M4A1 1
-#define PRIMARY_AWP  2
+#define PRIMARY_AWP 2
 #define PRIMARY_SCOUT 3
-#define PRIMARY_MP5  4
+#define PRIMARY_MP5 4
 
 #define SECONDARY_DEAGLE 0
 #define SECONDARY_FIVESEVEN 1
 #define SECONDARY_USP 2
 
+#define TASK_LOADOUT 1000
+#define TASK_BIND 2000
+
 new g_Primary[MAX_PLAYERS + 1];
 new g_Secondary[MAX_PLAYERS + 1];
 
-new const g_PrimaryNames[][] = {
+new const g_PrimaryNames[MAX_PRIMARY_WEAPONS][] = {
     "AK-47",
     "M4A1",
     "AWP",
@@ -32,7 +36,7 @@ new const g_PrimaryNames[][] = {
     "MP5"
 };
 
-new const g_PrimaryWeapons[][] = {
+new const g_PrimaryWeapons[MAX_PRIMARY_WEAPONS][] = {
     "weapon_ak47",
     "weapon_m4a1",
     "weapon_awp",
@@ -40,13 +44,13 @@ new const g_PrimaryWeapons[][] = {
     "weapon_mp5navy"
 };
 
-new const g_SecondaryNames[][] = {
+new const g_SecondaryNames[MAX_SECONDARY_WEAPONS][] = {
     "Desert Eagle",
     "Five-Seven",
     "USP"
 };
 
-new const g_SecondaryWeapons[][] = {
+new const g_SecondaryWeapons[MAX_SECONDARY_WEAPONS][] = {
     "weapon_deagle",
     "weapon_fiveseven",
     "weapon_usp"
@@ -54,19 +58,13 @@ new const g_SecondaryWeapons[][] = {
 
 public plugin_init()
 {
-    register_plugin(
-        PLUGIN_NAME,
-        PLUGIN_VERSION,
-        PLUGIN_AUTHOR
-    );
+    register_plugin(PLUGIN_NAME, PLUGIN_VERSION, PLUGIN_AUTHOR);
 
-    register_clcmd("rehab_menu", "cmd_open_main_menu");
+    register_clcmd("rehab_menu", "cmd_main_menu");
 
-    // B - weapon selection instead of buying
-    register_clcmd("buy", "cmd_open_weapon_menu");
-    register_clcmd("buyequip", "cmd_open_weapon_menu");
+    register_clcmd("buy", "cmd_weapon_menu");
+    register_clcmd("buyequip", "cmd_weapon_menu");
 
-    // Disable ammunition purchases and buy aliases
     register_clcmd("buyammo1", "cmd_block_buy");
     register_clcmd("buyammo2", "cmd_block_buy");
     register_clcmd("autobuy", "cmd_block_buy");
@@ -74,13 +72,28 @@ public plugin_init()
     register_clcmd("cl_autobuy", "cmd_block_buy");
     register_clcmd("cl_rebuy", "cmd_block_buy");
 
-    // Apply saved loadout after every spawn
-    register_event("ResetHUD", "event_player_spawn", "be");
+    register_clcmd("ak47", "cmd_block_buy");
+    register_clcmd("m4a1", "cmd_block_buy");
+    register_clcmd("awp", "cmd_block_buy");
+    register_clcmd("scout", "cmd_block_buy");
+    register_clcmd("mp5", "cmd_block_buy");
+    register_clcmd("mp5navy", "cmd_block_buy");
 
-    register_message(
-        get_user_msgid("StatusIcon"),
-        "message_status_icon"
-    );
+    register_clcmd("deagle", "cmd_block_buy");
+    register_clcmd("fiveseven", "cmd_block_buy");
+    register_clcmd("usp", "cmd_block_buy");
+
+    register_clcmd("primammo", "cmd_block_buy");
+    register_clcmd("secammo", "cmd_block_buy");
+    register_clcmd("vest", "cmd_block_buy");
+    register_clcmd("vesthelm", "cmd_block_buy");
+    register_clcmd("hegren", "cmd_block_buy");
+    register_clcmd("flash", "cmd_block_buy");
+    register_clcmd("sgren", "cmd_block_buy");
+    register_clcmd("nvgs", "cmd_block_buy");
+    register_clcmd("defuser", "cmd_block_buy");
+
+    register_event("ResetHUD", "event_spawn", "be");
 }
 
 public client_putinserver(id)
@@ -105,11 +118,14 @@ public task_bind_menu(taskid)
     if (!is_user_connected(id))
         return;
 
-    // T opens the REHAB main menu.
     client_cmd(id, "bind ^"t^" ^"rehab_menu^"");
 }
 
-public event_player_spawn(id)
+// ==========================================
+// SPAWN
+// ==========================================
+
+public event_spawn(id)
 {
     if (!is_user_alive(id))
         return;
@@ -129,16 +145,15 @@ public task_apply_loadout(taskid)
 }
 
 // ==========================================
-// MAIN PLAYER MENU
+// MAIN MENU
 // ==========================================
 
-public cmd_open_main_menu(id)
+public cmd_main_menu(id)
 {
     if (!is_user_connected(id))
         return PLUGIN_HANDLED;
 
     show_main_menu(id);
-
     return PLUGIN_HANDLED;
 }
 
@@ -184,16 +199,15 @@ public main_menu_handler(id, menu, item)
 }
 
 // ==========================================
-// WEAPON CATEGORY MENU
+// WEAPON MENU
 // ==========================================
 
-public cmd_open_weapon_menu(id)
+public cmd_weapon_menu(id)
 {
     if (!is_user_connected(id))
         return PLUGIN_HANDLED;
 
     show_weapon_menu(id);
-
     return PLUGIN_HANDLED;
 }
 
@@ -236,12 +250,12 @@ public weapon_menu_handler(id, menu, item)
             give_player_loadout(id);
 
             client_print(id, print_chat,
-                "[REHAB] Felszerelesed frissitve!");
+                "[REHAB] Felszereles frissitve!");
         }
         else
         {
             client_print(id, print_chat,
-                "[REHAB] Ezt a funkciot eletben hasznalhatod.");
+                "[REHAB] Eletben kell lenned a felszereleshez.");
         }
     }
 
@@ -250,7 +264,7 @@ public weapon_menu_handler(id, menu, item)
 }
 
 // ==========================================
-// PRIMARY WEAPON MENU
+// PRIMARY WEAPON SELECTION
 // ==========================================
 
 stock show_primary_menu(id)
@@ -260,18 +274,19 @@ stock show_primary_menu(id)
         "primary_menu_handler"
     );
 
-    for (new i = 0; i < sizeof(g_PrimaryNames); i++)
+    for (new i = 0; i < MAX_PRIMARY_WEAPONS; i++)
     {
         new item[64];
+        new info[8];
 
         if (g_Primary[id] == i)
-            formatex(item, charsmax(item), "\y%s \d[SELECTED]", g_PrimaryNames[i]);
+            formatex(item, charsmax(item),
+                "\y%s \d[SELECTED]", g_PrimaryNames[i]);
         else
-            formatex(item, charsmax(item), "\w%s", g_PrimaryNames[i]);
+            formatex(item, charsmax(item),
+                "\w%s", g_PrimaryNames[i]);
 
-        new info[8];
         num_to_str(i, info, charsmax(info));
-
         menu_additem(menu, item, info);
     }
 
@@ -293,7 +308,7 @@ public primary_menu_handler(id, menu, item)
 
     new selection = str_to_num(info);
 
-    if (selection >= 0 && selection < sizeof(g_PrimaryNames))
+    if (selection >= 0 && selection < MAX_PRIMARY_WEAPONS)
     {
         g_Primary[id] = selection;
 
@@ -312,7 +327,7 @@ public primary_menu_handler(id, menu, item)
 }
 
 // ==========================================
-// SECONDARY WEAPON MENU
+// SECONDARY WEAPON SELECTION
 // ==========================================
 
 stock show_secondary_menu(id)
@@ -322,18 +337,19 @@ stock show_secondary_menu(id)
         "secondary_menu_handler"
     );
 
-    for (new i = 0; i < sizeof(g_SecondaryNames); i++)
+    for (new i = 0; i < MAX_SECONDARY_WEAPONS; i++)
     {
         new item[64];
+        new info[8];
 
         if (g_Secondary[id] == i)
-            formatex(item, charsmax(item), "\y%s \d[SELECTED]", g_SecondaryNames[i]);
+            formatex(item, charsmax(item),
+                "\y%s \d[SELECTED]", g_SecondaryNames[i]);
         else
-            formatex(item, charsmax(item), "\w%s", g_SecondaryNames[i]);
+            formatex(item, charsmax(item),
+                "\w%s", g_SecondaryNames[i]);
 
-        new info[8];
         num_to_str(i, info, charsmax(info));
-
         menu_additem(menu, item, info);
     }
 
@@ -355,7 +371,7 @@ public secondary_menu_handler(id, menu, item)
 
     new selection = str_to_num(info);
 
-    if (selection >= 0 && selection < sizeof(g_SecondaryNames))
+    if (selection >= 0 && selection < MAX_SECONDARY_WEAPONS)
     {
         g_Secondary[id] = selection;
 
@@ -374,7 +390,7 @@ public secondary_menu_handler(id, menu, item)
 }
 
 // ==========================================
-// LOADOUT SYSTEM
+// LOADOUT
 // ==========================================
 
 stock give_player_loadout(id)
@@ -384,10 +400,8 @@ stock give_player_loadout(id)
 
     strip_user_weapons(id);
 
-    // Knife
     give_item(id, "weapon_knife");
 
-    // Primary weapon
     give_weapon(
         id,
         g_PrimaryWeapons[g_Primary[id]],
@@ -395,7 +409,6 @@ stock give_player_loadout(id)
         get_primary_ammo(g_Primary[id])
     );
 
-    // Secondary weapon
     give_weapon(
         id,
         g_SecondaryWeapons[g_Secondary[id]],
@@ -403,7 +416,6 @@ stock give_player_loadout(id)
         get_secondary_ammo(g_Secondary[id])
     );
 
-    // Equipment
     cs_set_user_armor(id, 100, CS_ARMOR_VESTHELM);
 
     give_item(id, "weapon_hegrenade");
@@ -443,8 +455,9 @@ stock get_primary_ammo(selection)
 {
     switch (selection)
     {
-        case PRIMARY_AK47, PRIMARY_M4A1, PRIMARY_SCOUT: return 90;
+        case PRIMARY_AK47, PRIMARY_M4A1: return 90;
         case PRIMARY_AWP: return 30;
+        case PRIMARY_SCOUT: return 90;
         case PRIMARY_MP5: return 120;
     }
 
@@ -468,7 +481,8 @@ stock get_secondary_ammo(selection)
     switch (selection)
     {
         case SECONDARY_DEAGLE: return 35;
-        case SECONDARY_FIVESEVEN, SECONDARY_USP: return 100;
+        case SECONDARY_FIVESEVEN: return 100;
+        case SECONDARY_USP: return 100;
     }
 
     return 35;
@@ -481,22 +495,4 @@ stock get_secondary_ammo(selection)
 public cmd_block_buy(id)
 {
     return PLUGIN_HANDLED;
-}
-
-// Block the standard buy-zone icon.
-public message_status_icon(msgid, dest, id)
-{
-    if (!is_user_connected(id))
-        return PLUGIN_CONTINUE;
-
-    new icon[8];
-    get_msg_arg_string(2, icon, charsmax(icon));
-
-    if (equal(icon, "buyzone"))
-    {
-        set_msg_arg_int(1, ARG_BYTE, 0);
-        return PLUGIN_HANDLED;
-    }
-
-    return PLUGIN_CONTINUE;
 }
