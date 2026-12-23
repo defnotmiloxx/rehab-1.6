@@ -1,0 +1,502 @@
+
+#include <amxmodx>
+#include <amxmisc>
+#include <cstrike>
+#include <fun>
+
+#define PLUGIN_NAME "REHAB Player Menu"
+#define PLUGIN_VERSION "1.0.0"
+#define PLUGIN_AUTHOR "miloxx"
+
+#define TASK_LOADOUT 1000
+#define TASK_BIND 2000
+
+#define PRIMARY_AK47 0
+#define PRIMARY_M4A1 1
+#define PRIMARY_AWP  2
+#define PRIMARY_SCOUT 3
+#define PRIMARY_MP5  4
+
+#define SECONDARY_DEAGLE 0
+#define SECONDARY_FIVESEVEN 1
+#define SECONDARY_USP 2
+
+new g_Primary[MAX_PLAYERS + 1];
+new g_Secondary[MAX_PLAYERS + 1];
+
+new const g_PrimaryNames[][] = {
+    "AK-47",
+    "M4A1",
+    "AWP",
+    "Scout",
+    "MP5"
+};
+
+new const g_PrimaryWeapons[][] = {
+    "weapon_ak47",
+    "weapon_m4a1",
+    "weapon_awp",
+    "weapon_scout",
+    "weapon_mp5navy"
+};
+
+new const g_SecondaryNames[][] = {
+    "Desert Eagle",
+    "Five-Seven",
+    "USP"
+};
+
+new const g_SecondaryWeapons[][] = {
+    "weapon_deagle",
+    "weapon_fiveseven",
+    "weapon_usp"
+};
+
+public plugin_init()
+{
+    register_plugin(
+        PLUGIN_NAME,
+        PLUGIN_VERSION,
+        PLUGIN_AUTHOR
+    );
+
+    register_clcmd("rehab_menu", "cmd_open_main_menu");
+
+    // B - weapon selection instead of buying
+    register_clcmd("buy", "cmd_open_weapon_menu");
+    register_clcmd("buyequip", "cmd_open_weapon_menu");
+
+    // Disable ammunition purchases and buy aliases
+    register_clcmd("buyammo1", "cmd_block_buy");
+    register_clcmd("buyammo2", "cmd_block_buy");
+    register_clcmd("autobuy", "cmd_block_buy");
+    register_clcmd("rebuy", "cmd_block_buy");
+    register_clcmd("cl_autobuy", "cmd_block_buy");
+    register_clcmd("cl_rebuy", "cmd_block_buy");
+
+    // Apply saved loadout after every spawn
+    register_event("ResetHUD", "event_player_spawn", "be");
+
+    register_message(
+        get_user_msgid("StatusIcon"),
+        "message_status_icon"
+    );
+}
+
+public client_putinserver(id)
+{
+    g_Primary[id] = PRIMARY_AK47;
+    g_Secondary[id] = SECONDARY_DEAGLE;
+
+    remove_task(TASK_BIND + id);
+    set_task(3.0, "task_bind_menu", TASK_BIND + id);
+}
+
+public client_disconnected(id)
+{
+    remove_task(TASK_BIND + id);
+    remove_task(TASK_LOADOUT + id);
+}
+
+public task_bind_menu(taskid)
+{
+    new id = taskid - TASK_BIND;
+
+    if (!is_user_connected(id))
+        return;
+
+    // T opens the REHAB main menu.
+    client_cmd(id, "bind ^"t^" ^"rehab_menu^"");
+}
+
+public event_player_spawn(id)
+{
+    if (!is_user_alive(id))
+        return;
+
+    remove_task(TASK_LOADOUT + id);
+    set_task(0.5, "task_apply_loadout", TASK_LOADOUT + id);
+}
+
+public task_apply_loadout(taskid)
+{
+    new id = taskid - TASK_LOADOUT;
+
+    if (!is_user_alive(id))
+        return;
+
+    give_player_loadout(id);
+}
+
+// ==========================================
+// MAIN PLAYER MENU
+// ==========================================
+
+public cmd_open_main_menu(id)
+{
+    if (!is_user_connected(id))
+        return PLUGIN_HANDLED;
+
+    show_main_menu(id);
+
+    return PLUGIN_HANDLED;
+}
+
+stock show_main_menu(id)
+{
+    new menu = menu_create(
+        "\yREHAB \w| \rPLAYER MENU",
+        "main_menu_handler"
+    );
+
+    menu_additem(menu, "\wWeapon Selection", "weapons");
+    menu_additem(menu, "\dPlayer Profile [Coming soon]", "profile");
+    menu_additem(menu, "\dStatistics [Coming soon]", "stats");
+    menu_additem(menu, "\dSettings [Coming soon]", "settings");
+
+    menu_setprop(menu, MPROP_EXITNAME, "Exit");
+    menu_display(id, menu);
+}
+
+public main_menu_handler(id, menu, item)
+{
+    if (item == MENU_EXIT)
+    {
+        menu_destroy(menu);
+        return PLUGIN_HANDLED;
+    }
+
+    new info[32];
+    menu_item_getinfo(menu, item, _, info, charsmax(info));
+
+    if (equal(info, "weapons"))
+    {
+        show_weapon_menu(id);
+    }
+    else
+    {
+        client_print(id, print_chat,
+            "[REHAB] Ez a funkcio hamarosan elerheto.");
+    }
+
+    menu_destroy(menu);
+    return PLUGIN_HANDLED;
+}
+
+// ==========================================
+// WEAPON CATEGORY MENU
+// ==========================================
+
+public cmd_open_weapon_menu(id)
+{
+    if (!is_user_connected(id))
+        return PLUGIN_HANDLED;
+
+    show_weapon_menu(id);
+
+    return PLUGIN_HANDLED;
+}
+
+stock show_weapon_menu(id)
+{
+    new menu = menu_create(
+        "\yREHAB \w| \rWEAPON SELECTION",
+        "weapon_menu_handler"
+    );
+
+    menu_additem(menu, "\wPrimary Weapon", "primary");
+    menu_additem(menu, "\wSecondary Weapon", "secondary");
+    menu_additem(menu, "\yApply Current Loadout", "apply");
+
+    menu_setprop(menu, MPROP_EXITNAME, "Back");
+    menu_display(id, menu);
+}
+
+public weapon_menu_handler(id, menu, item)
+{
+    if (item == MENU_EXIT)
+    {
+        menu_destroy(menu);
+        return PLUGIN_HANDLED;
+    }
+
+    new info[32];
+    menu_item_getinfo(menu, item, _, info, charsmax(info));
+
+    if (equal(info, "primary"))
+        show_primary_menu(id);
+
+    else if (equal(info, "secondary"))
+        show_secondary_menu(id);
+
+    else if (equal(info, "apply"))
+    {
+        if (is_user_alive(id))
+        {
+            give_player_loadout(id);
+
+            client_print(id, print_chat,
+                "[REHAB] Felszerelesed frissitve!");
+        }
+        else
+        {
+            client_print(id, print_chat,
+                "[REHAB] Ezt a funkciot eletben hasznalhatod.");
+        }
+    }
+
+    menu_destroy(menu);
+    return PLUGIN_HANDLED;
+}
+
+// ==========================================
+// PRIMARY WEAPON MENU
+// ==========================================
+
+stock show_primary_menu(id)
+{
+    new menu = menu_create(
+        "\yREHAB \w| \rPRIMARY WEAPON",
+        "primary_menu_handler"
+    );
+
+    for (new i = 0; i < sizeof(g_PrimaryNames); i++)
+    {
+        new item[64];
+
+        if (g_Primary[id] == i)
+            formatex(item, charsmax(item), "\y%s \d[SELECTED]", g_PrimaryNames[i]);
+        else
+            formatex(item, charsmax(item), "\w%s", g_PrimaryNames[i]);
+
+        new info[8];
+        num_to_str(i, info, charsmax(info));
+
+        menu_additem(menu, item, info);
+    }
+
+    menu_setprop(menu, MPROP_EXITNAME, "Back");
+    menu_display(id, menu);
+}
+
+public primary_menu_handler(id, menu, item)
+{
+    if (item == MENU_EXIT)
+    {
+        menu_destroy(menu);
+        show_weapon_menu(id);
+        return PLUGIN_HANDLED;
+    }
+
+    new info[8];
+    menu_item_getinfo(menu, item, _, info, charsmax(info));
+
+    new selection = str_to_num(info);
+
+    if (selection >= 0 && selection < sizeof(g_PrimaryNames))
+    {
+        g_Primary[id] = selection;
+
+        client_print(id, print_chat,
+            "[REHAB] Primary weapon: %s",
+            g_PrimaryNames[selection]);
+
+        if (is_user_alive(id))
+            give_player_loadout(id);
+    }
+
+    menu_destroy(menu);
+    show_primary_menu(id);
+
+    return PLUGIN_HANDLED;
+}
+
+// ==========================================
+// SECONDARY WEAPON MENU
+// ==========================================
+
+stock show_secondary_menu(id)
+{
+    new menu = menu_create(
+        "\yREHAB \w| \rSECONDARY WEAPON",
+        "secondary_menu_handler"
+    );
+
+    for (new i = 0; i < sizeof(g_SecondaryNames); i++)
+    {
+        new item[64];
+
+        if (g_Secondary[id] == i)
+            formatex(item, charsmax(item), "\y%s \d[SELECTED]", g_SecondaryNames[i]);
+        else
+            formatex(item, charsmax(item), "\w%s", g_SecondaryNames[i]);
+
+        new info[8];
+        num_to_str(i, info, charsmax(info));
+
+        menu_additem(menu, item, info);
+    }
+
+    menu_setprop(menu, MPROP_EXITNAME, "Back");
+    menu_display(id, menu);
+}
+
+public secondary_menu_handler(id, menu, item)
+{
+    if (item == MENU_EXIT)
+    {
+        menu_destroy(menu);
+        show_weapon_menu(id);
+        return PLUGIN_HANDLED;
+    }
+
+    new info[8];
+    menu_item_getinfo(menu, item, _, info, charsmax(info));
+
+    new selection = str_to_num(info);
+
+    if (selection >= 0 && selection < sizeof(g_SecondaryNames))
+    {
+        g_Secondary[id] = selection;
+
+        client_print(id, print_chat,
+            "[REHAB] Secondary weapon: %s",
+            g_SecondaryNames[selection]);
+
+        if (is_user_alive(id))
+            give_player_loadout(id);
+    }
+
+    menu_destroy(menu);
+    show_secondary_menu(id);
+
+    return PLUGIN_HANDLED;
+}
+
+// ==========================================
+// LOADOUT SYSTEM
+// ==========================================
+
+stock give_player_loadout(id)
+{
+    if (!is_user_alive(id))
+        return;
+
+    strip_user_weapons(id);
+
+    // Knife
+    give_item(id, "weapon_knife");
+
+    // Primary weapon
+    give_weapon(
+        id,
+        g_PrimaryWeapons[g_Primary[id]],
+        get_primary_clip(g_Primary[id]),
+        get_primary_ammo(g_Primary[id])
+    );
+
+    // Secondary weapon
+    give_weapon(
+        id,
+        g_SecondaryWeapons[g_Secondary[id]],
+        get_secondary_clip(g_Secondary[id]),
+        get_secondary_ammo(g_Secondary[id])
+    );
+
+    // Equipment
+    cs_set_user_armor(id, 100, CS_ARMOR_VESTHELM);
+
+    give_item(id, "weapon_hegrenade");
+    give_item(id, "weapon_flashbang");
+
+    client_print(id, print_center,
+        "REHAB LOADOUT READY");
+}
+
+stock give_weapon(id, const weapon[], clip, ammo)
+{
+    new entity = give_item(id, weapon);
+
+    if (entity > 0)
+        cs_set_weapon_ammo(entity, clip);
+
+    new weapon_id = get_weaponid(weapon);
+
+    if (weapon_id > 0)
+        cs_set_user_bpammo(id, weapon_id, ammo);
+}
+
+stock get_primary_clip(selection)
+{
+    switch (selection)
+    {
+        case PRIMARY_AK47, PRIMARY_M4A1: return 30;
+        case PRIMARY_AWP: return 10;
+        case PRIMARY_SCOUT: return 10;
+        case PRIMARY_MP5: return 30;
+    }
+
+    return 30;
+}
+
+stock get_primary_ammo(selection)
+{
+    switch (selection)
+    {
+        case PRIMARY_AK47, PRIMARY_M4A1, PRIMARY_SCOUT: return 90;
+        case PRIMARY_AWP: return 30;
+        case PRIMARY_MP5: return 120;
+    }
+
+    return 90;
+}
+
+stock get_secondary_clip(selection)
+{
+    switch (selection)
+    {
+        case SECONDARY_DEAGLE: return 7;
+        case SECONDARY_FIVESEVEN: return 20;
+        case SECONDARY_USP: return 12;
+    }
+
+    return 7;
+}
+
+stock get_secondary_ammo(selection)
+{
+    switch (selection)
+    {
+        case SECONDARY_DEAGLE: return 35;
+        case SECONDARY_FIVESEVEN, SECONDARY_USP: return 100;
+    }
+
+    return 35;
+}
+
+// ==========================================
+// BLOCK BUYING
+// ==========================================
+
+public cmd_block_buy(id)
+{
+    return PLUGIN_HANDLED;
+}
+
+// Block the standard buy-zone icon.
+public message_status_icon(msgid, dest, id)
+{
+    if (!is_user_connected(id))
+        return PLUGIN_CONTINUE;
+
+    new icon[8];
+    get_msg_arg_string(2, icon, charsmax(icon));
+
+    if (equal(icon, "buyzone"))
+    {
+        set_msg_arg_int(1, ARG_BYTE, 0);
+        return PLUGIN_HANDLED;
+    }
+
+    return PLUGIN_CONTINUE;
+}
