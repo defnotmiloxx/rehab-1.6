@@ -1,632 +1,391 @@
-
 #include <amxmodx>
-#include <amxmisc>
 #include <cstrike>
 #include <fun>
-#include <engine>
+#include <fakemeta>
 #include <hamsandwich>
-
-#define PLUGIN_NAME "REHAB Player Menu"
-#define PLUGIN_VERSION "1.3.0"
-#define PLUGIN_AUTHOR "miloxx"
-
-#define MAX_PLAYERS 32
-
-#define MAX_PRIMARY_WEAPONS 5
-#define MAX_SECONDARY_WEAPONS 3
-
-#define PRIMARY_AK47 0
-#define PRIMARY_M4A1 1
-#define PRIMARY_AWP 2
-#define PRIMARY_SCOUT 3
-#define PRIMARY_MP5 4
-
-#define SECONDARY_DEAGLE 0
-#define SECONDARY_FIVESEVEN 1
-#define SECONDARY_USP 2
 
 #define TASK_LOADOUT 1000
 
-new g_Primary[MAX_PLAYERS + 1];
-new g_Secondary[MAX_PLAYERS + 1];
-
-new const g_PrimaryNames[MAX_PRIMARY_WEAPONS][] =
+enum _:WeaponInfo
 {
-    "AK-47",
-    "M4A1",
-    "AWP",
-    "Scout",
-    "MP5"
+	Wpn_Name[20],
+	Wpn_Entity[20],
+	Wpn_Clip,
+	Wpn_Ammo,
+	Wpn_VModel[48],
+	Wpn_PModel[48]
+}
+
+new const g_PrimaryList[][WeaponInfo] =
+{
+	{ "AK-47", "weapon_ak47",    30, 90,  "models/rehab/v_ak47.mdl", "models/rehab/p_ak47.mdl" },
+	{ "M4A1",  "weapon_m4a1",    30, 90,  "models/rehab/v_m4a1.mdl", "models/rehab/p_m4a1.mdl" },
+	{ "AWP",   "weapon_awp",     10, 30,  "models/rehab/v_awp.mdl",  "models/rehab/p_awp.mdl"  },
+	{ "Scout", "weapon_scout",   10, 90,  "",                        ""                        },
+	{ "MP5",   "weapon_mp5navy", 30, 120, "",                        ""                        }
 };
 
-new const g_PrimaryWeapons[MAX_PRIMARY_WEAPONS][] =
+new const g_SecondaryList[][WeaponInfo] =
 {
-    "weapon_ak47",
-    "weapon_m4a1",
-    "weapon_awp",
-    "weapon_scout",
-    "weapon_mp5navy"
+	{ "Desert Eagle", "weapon_deagle",    7,  35,  "models/rehab/v_deagle.mdl", "models/rehab/p_deagle.mdl" },
+	{ "Five-Seven",   "weapon_fiveseven", 20, 100, "",                          ""                          },
+	{ "USP",          "weapon_usp",       12, 100, "",                          ""                          }
 };
 
-new const g_SecondaryNames[MAX_SECONDARY_WEAPONS][] =
+new const g_KnifeVModel[] = "models/rehab/v_knife.mdl";
+new const g_KnifePModel[] = "models/rehab/p_knife.mdl";
+
+new const g_BlockedBuyCmds[][] =
 {
-    "Desert Eagle",
-    "Five-Seven",
-    "USP"
+	"buyammo1", "buyammo2", "autobuy", "rebuy", "cl_autobuy", "cl_rebuy",
+	"ak47", "m4a1", "awp", "scout", "mp5", "mp5navy", "deagle", "fiveseven", "usp",
+	"primammo", "secammo", "vest", "vesthelm", "hegren", "flash", "sgren", "nvgs", "defuser"
 };
 
-new const g_SecondaryWeapons[MAX_SECONDARY_WEAPONS][] =
-{
-    "weapon_deagle",
-    "weapon_fiveseven",
-    "weapon_usp"
-};
+new g_Primary[33];
+new g_Secondary[33];
 
-// ==========================================
-// INIT
-// ==========================================
+public plugin_precache()
+{
+	for (new i = 0; i < sizeof(g_PrimaryList); i++)
+	{
+		PrecacheIfValid(g_PrimaryList[i][Wpn_VModel]);
+		PrecacheIfValid(g_PrimaryList[i][Wpn_PModel]);
+	}
+
+	for (new i = 0; i < sizeof(g_SecondaryList); i++)
+	{
+		PrecacheIfValid(g_SecondaryList[i][Wpn_VModel]);
+		PrecacheIfValid(g_SecondaryList[i][Wpn_PModel]);
+	}
+
+	PrecacheIfValid(g_KnifeVModel);
+	PrecacheIfValid(g_KnifePModel);
+}
 
 public plugin_init()
 {
-    register_plugin(
-        PLUGIN_NAME,
-        PLUGIN_VERSION,
-        PLUGIN_AUTHOR
-    );
+	register_plugin("REHAB Player Menu", "1.5.1", "miloxx");
 
-    register_clcmd("rehab_menu", "cmd_main_menu");
-    register_clcmd("spray", "cmd_spray_menu");
+	register_clcmd("rehab_menu", "Cmd_MainMenu");
+	register_clcmd("spray", "Cmd_MainMenu");
+	register_clcmd("buy", "Cmd_WeaponMenu");
+	register_clcmd("buyequip", "Cmd_WeaponMenu");
 
-    // B button - weapon menu
-    register_clcmd("buy", "cmd_weapon_menu");
-    register_clcmd("buyequip", "cmd_weapon_menu");
+	for (new i = 0; i < sizeof(g_BlockedBuyCmds); i++)
+		register_clcmd(g_BlockedBuyCmds[i], "Cmd_BlockBuy");
 
-    // Block ammunition purchases
-    register_clcmd("buyammo1", "cmd_block_buy");
-    register_clcmd("buyammo2", "cmd_block_buy");
-    register_clcmd("autobuy", "cmd_block_buy");
-    register_clcmd("rebuy", "cmd_block_buy");
-    register_clcmd("cl_autobuy", "cmd_block_buy");
-    register_clcmd("cl_rebuy", "cmd_block_buy");
+	RegisterHam(Ham_Spawn, "player", "fw_PlayerSpawn_Post", 1);
 
-    // Block direct weapon purchases
-    register_clcmd("ak47", "cmd_block_buy");
-    register_clcmd("m4a1", "cmd_block_buy");
-    register_clcmd("awp", "cmd_block_buy");
-    register_clcmd("scout", "cmd_block_buy");
-    register_clcmd("mp5", "cmd_block_buy");
-    register_clcmd("mp5navy", "cmd_block_buy");
+	for (new i = 0; i < sizeof(g_PrimaryList); i++)
+		RegisterHam(Ham_Item_Deploy, g_PrimaryList[i][Wpn_Entity], "fw_WeaponDeploy_Post", 1);
 
-    register_clcmd("deagle", "cmd_block_buy");
-    register_clcmd("fiveseven", "cmd_block_buy");
-    register_clcmd("usp", "cmd_block_buy");
+	for (new i = 0; i < sizeof(g_SecondaryList); i++)
+		RegisterHam(Ham_Item_Deploy, g_SecondaryList[i][Wpn_Entity], "fw_WeaponDeploy_Post", 1);
 
-    // Block equipment purchases
-    register_clcmd("primammo", "cmd_block_buy");
-    register_clcmd("secammo", "cmd_block_buy");
-    register_clcmd("vest", "cmd_block_buy");
-    register_clcmd("vesthelm", "cmd_block_buy");
-    register_clcmd("hegren", "cmd_block_buy");
-    register_clcmd("flash", "cmd_block_buy");
-    register_clcmd("sgren", "cmd_block_buy");
-    register_clcmd("nvgs", "cmd_block_buy");
-    register_clcmd("defuser", "cmd_block_buy");
-
-    // Player spawn hook
-    RegisterHam(
-        Ham_Spawn,
-        "player",
-        "fw_PlayerSpawn_Post",
-        1
-    );
+	RegisterHam(Ham_Item_Deploy, "weapon_knife", "fw_WeaponDeploy_Post", 1);
 }
-
-// ==========================================
-// CLIENT
-// ==========================================
 
 public client_putinserver(id)
 {
-    g_Primary[id] = PRIMARY_AK47;
-    g_Secondary[id] = SECONDARY_DEAGLE;
+	g_Primary[id] = 0;
+	g_Secondary[id] = 0;
 }
 
 public client_disconnected(id)
 {
-    remove_task(TASK_LOADOUT + id);
+	remove_task(TASK_LOADOUT + id);
 }
-
-// ==========================================
-// T BUTTON - IMPULSE 201 & SPRAY CMD
-// ==========================================
 
 public client_impulse(id, impulse)
 {
-    if (!is_user_connected(id))
-        return PLUGIN_CONTINUE;
-
-    if (impulse == 201 && is_user_alive(id))
-    {
-        show_main_menu(id);
-        return PLUGIN_HANDLED;
-    }
-
-    return PLUGIN_CONTINUE;
+	if (impulse == 201 && is_user_alive(id))
+	{
+		ShowMainMenu(id);
+		return PLUGIN_HANDLED;
+	}
+	return PLUGIN_CONTINUE;
 }
-
-public cmd_spray_menu(id)
-{
-    if (is_user_alive(id))
-        show_main_menu(id);
-
-    return PLUGIN_HANDLED;
-}
-
-// ==========================================
-// SPAWN
-// ==========================================
 
 public fw_PlayerSpawn_Post(id)
 {
-    if (!is_user_alive(id))
-        return;
+	if (!is_user_alive(id))
+		return;
 
-    remove_task(TASK_LOADOUT + id);
-
-    set_task(
-        0.5,
-        "task_apply_loadout",
-        TASK_LOADOUT + id
-    );
+	remove_task(TASK_LOADOUT + id);
+	set_task(0.5, "Task_ApplyLoadout", TASK_LOADOUT + id);
 }
 
-public task_apply_loadout(taskid)
+public Task_ApplyLoadout(taskid)
 {
-    new id = taskid - TASK_LOADOUT;
-
-    if (!is_user_alive(id))
-        return;
-
-    give_player_loadout(id);
+	GivePlayerLoadout(taskid - TASK_LOADOUT);
 }
 
 // ==========================================
-// MAIN MENU
+// MENUS (Wide Spaced Headers + Tight Height)
 // ==========================================
 
-public cmd_main_menu(id)
+public Cmd_MainMenu(id)
 {
-    if (!is_user_connected(id))
-        return PLUGIN_HANDLED;
-
-    show_main_menu(id);
-
-    return PLUGIN_HANDLED;
+	if (is_user_connected(id))
+		ShowMainMenu(id);
+	return PLUGIN_HANDLED;
 }
 
-stock show_main_menu(id)
+public Cmd_WeaponMenu(id)
 {
-    new menu = menu_create(
-        "\rR E H A B \w| \r M E N U",
-        "main_menu_handler"
-    );
-
-    menu_additem(menu, "\y[Fegyvervalaszto]", "weapons");
-    menu_additem(menu, "\y[Jatekosinfo]", "profile");
-    menu_additem(menu, "\y[Statisztikak]", "stats");
-    menu_additem(menu, "\y[Beallitasok]", "settings");
-
-    menu_setprop(menu, MPROP_EXITNAME, "Kilepes");
-    menu_display(id, menu);
+	if (is_user_connected(id))
+		ShowWeaponMenu(id);
+	return PLUGIN_HANDLED;
 }
 
-public main_menu_handler(id, menu, item)
+ShowMainMenu(id)
 {
-    if (item == MENU_EXIT)
-    {
-        menu_destroy(menu);
-        return PLUGIN_HANDLED;
-    }
+	new menu = menu_create("\rR E H A B \w| \r M E N U", "MainMenu_Handler");
 
-    new info[32];
+	menu_additem(menu, "\y[Fegyvervalaszto]", "weapons");
+	menu_additem(menu, "\y[Jatekosinfo]", "soon");
+	menu_additem(menu, "\y[Statisztikak]", "soon");
+	menu_additem(menu, "\y[Beallitasok]^n", "soon");
+	menu_additem(menu, "\rKilepes", "exit");
 
-    menu_item_getinfo(
-        menu,
-        item,
-        _,
-        info,
-        charsmax(info)
-    );
-
-    if (equal(info, "weapons"))
-    {
-        show_weapon_menu(id);
-    }
-    else
-    {
-        client_print_color(
-            id,
-            print_team_default,
-            "^1[^4REHAB^1] ^3Ez a funkcio hamarosan elerheto."
-        );
-    }
-
-    menu_destroy(menu);
-
-    return PLUGIN_HANDLED;
+	menu_setprop(menu, MPROP_PERPAGE, 0);
+	menu_display(id, menu);
 }
 
-// ==========================================
-// WEAPON MENU
-// ==========================================
-
-public cmd_weapon_menu(id)
+public MainMenu_Handler(id, menu, item)
 {
-    if (!is_user_connected(id))
-        return PLUGIN_HANDLED;
+	if (item != MENU_EXIT)
+	{
+		new szInfo[16];
+		menu_item_getinfo(menu, item, _, szInfo, charsmax(szInfo));
 
-    show_weapon_menu(id);
+		if (equal(szInfo, "weapons"))
+			ShowWeaponMenu(id);
+		else if (equal(szInfo, "soon"))
+			client_print_color(id, print_team_default, "^1[^4REHAB^1] ^3Ez a funkcio hamarosan elerheto.");
+	}
 
-    return PLUGIN_HANDLED;
+	menu_destroy(menu);
+	return PLUGIN_HANDLED;
 }
 
-stock show_weapon_menu(id)
+ShowWeaponMenu(id)
 {
-    new menu = menu_create(
-        "\rR E H A B \w| \r F E G Y V E R",
-        "weapon_menu_handler"
-    );
+	new menu = menu_create("\rR E H A B \w| \r F E G Y V E R", "WeaponMenu_Handler");
 
-    menu_additem(menu, "\w Elsodleges Fegyver", "primary");
-    menu_additem(menu, "\w Masodlagos Fegyver", "secondary");
-    menu_additem(menu, "\y Mentes", "apply");
+	menu_additem(menu, "\w Elsodleges Fegyver", "primary");
+	menu_additem(menu, "\w Masodlagos Fegyver", "secondary");
+	menu_additem(menu, "\y Mentes^n", "apply");
+	menu_additem(menu, "\r Vissza", "back");
 
-    menu_setprop(menu, MPROP_EXITNAME, "Vissza");
-    menu_display(id, menu);
+	menu_setprop(menu, MPROP_PERPAGE, 0);
+	menu_display(id, menu);
 }
 
-public weapon_menu_handler(id, menu, item)
+public WeaponMenu_Handler(id, menu, item)
 {
-    if (item == MENU_EXIT)
-    {
-        menu_destroy(menu);
-        return PLUGIN_HANDLED;
-    }
+	if (item != MENU_EXIT)
+	{
+		new szInfo[16];
+		menu_item_getinfo(menu, item, _, szInfo, charsmax(szInfo));
 
-    new info[32];
+		if (equal(szInfo, "primary"))
+			ShowWeaponSelectMenu(id, true);
+		else if (equal(szInfo, "secondary"))
+			ShowWeaponSelectMenu(id, false);
+		else if (equal(szInfo, "apply"))
+		{
+			if (is_user_alive(id))
+			{
+				GivePlayerLoadout(id);
+				client_print_color(id, print_team_default, "^1[^4REHAB^1] ^3Felszereles frissitve!");
+			}
+			else
+				client_print_color(id, print_team_default, "^1[^4REHAB^1] ^3Eletben kell lenned a felszereleshez.");
+		}
+		else if (equal(szInfo, "back"))
+			ShowMainMenu(id);
+	}
 
-    menu_item_getinfo(
-        menu,
-        item,
-        _,
-        info,
-        charsmax(info)
-    );
-
-    if (equal(info, "primary"))
-    {
-        show_primary_menu(id);
-    }
-    else if (equal(info, "secondary"))
-    {
-        show_secondary_menu(id);
-    }
-    else if (equal(info, "apply"))
-    {
-        if (is_user_alive(id))
-        {
-            give_player_loadout(id);
-
-            client_print_color(
-                id,
-                print_team_default,
-                "^1[^4REHAB^1] ^3Felszereles frissitve!"
-            );
-        }
-        else
-        {
-            client_print_color(
-                id,
-                print_team_default,
-                "^1[^4REHAB^1] ^3Eletben kell lenned a felszereleshez."
-            );
-        }
-    }
-
-    menu_destroy(menu);
-
-    return PLUGIN_HANDLED;
+	menu_destroy(menu);
+	return PLUGIN_HANDLED;
 }
 
-// ==========================================
-// PRIMARY WEAPON SELECTION
-// ==========================================
-
-stock show_primary_menu(id)
+ShowWeaponSelectMenu(id, bool:bPrimary)
 {
-    new menu = menu_create(
-        "\rR E H A B \w| \r E L S O D L E G E S",
-        "primary_menu_handler"
-    );
+	new menu = menu_create(
+		bPrimary ? "\rR E H A B \w| \r E L S O D L E G E S" : "\rR E H A B \w| \r M A S O D L A G O S",
+		bPrimary ? "Primary_Handler" : "Secondary_Handler"
+	);
+	new iMax = bPrimary ? sizeof(g_PrimaryList) : sizeof(g_SecondaryList);
+	new iSelected = bPrimary ? g_Primary[id] : g_Secondary[id];
 
-    for (new i = 0; i < MAX_PRIMARY_WEAPONS; i++)
-    {
-        new item[64];
-        new info[8];
+	new szItem[64], szInfo[4];
+	for (new i = 0; i < iMax; i++)
+	{
+		if (iSelected == i)
+			formatex(szItem, charsmax(szItem), "\y%s \r[Kivalasztva]", bPrimary ? g_PrimaryList[i][Wpn_Name] : g_SecondaryList[i][Wpn_Name]);
+		else
+			formatex(szItem, charsmax(szItem), "\w%s", bPrimary ? g_PrimaryList[i][Wpn_Name] : g_SecondaryList[i][Wpn_Name]);
 
-        if (g_Primary[id] == i)
-        {
-            formatex(
-                item,
-                charsmax(item),
-                "\y%s \r[Kivalasztva]",
-                g_PrimaryNames[i]
-            );
-        }
-        else
-        {
-            formatex(
-                item,
-                charsmax(item),
-                "\w%s",
-                g_PrimaryNames[i]
-            );
-        }
+		num_to_str(i, szInfo, charsmax(szInfo));
+		menu_additem(menu, szItem, szInfo);
+	}
 
-        num_to_str(i, info, charsmax(info));
-        menu_additem(menu, item, info);
-    }
-
-    menu_setprop(menu, MPROP_EXITNAME, "Vissza");
-    menu_display(id, menu);
+	menu_additem(menu, "^n\rVissza", "back");
+	menu_setprop(menu, MPROP_PERPAGE, 0);
+	menu_display(id, menu);
 }
 
-public primary_menu_handler(id, menu, item)
+public Primary_Handler(id, menu, item)
 {
-    if (item == MENU_EXIT)
-    {
-        menu_destroy(menu);
-        show_weapon_menu(id);
+	HandleWeaponSelect(id, menu, item, true);
+	return PLUGIN_HANDLED;
+}
 
-        return PLUGIN_HANDLED;
-    }
+public Secondary_Handler(id, menu, item)
+{
+	HandleWeaponSelect(id, menu, item, false);
+	return PLUGIN_HANDLED;
+}
 
-    new info[8];
+HandleWeaponSelect(id, menu, item, bool:bPrimary)
+{
+	if (item != MENU_EXIT)
+	{
+		new szInfo[8];
+		menu_item_getinfo(menu, item, _, szInfo, charsmax(szInfo));
 
-    menu_item_getinfo(
-        menu,
-        item,
-        _,
-        info,
-        charsmax(info)
-    );
+		if (equal(szInfo, "back"))
+		{
+			menu_destroy(menu);
+			ShowWeaponMenu(id);
+			return;
+		}
 
-    new selection = str_to_num(info);
+		new iSel = str_to_num(szInfo);
+		new iMax = bPrimary ? sizeof(g_PrimaryList) : sizeof(g_SecondaryList);
 
-    if (selection >= 0 && selection < MAX_PRIMARY_WEAPONS)
-    {
-        g_Primary[id] = selection;
+		if (0 <= iSel < iMax)
+		{
+			if (bPrimary)
+			{
+				g_Primary[id] = iSel;
+				client_print_color(id, print_team_default, "^1[^4REHAB^1] ^3Elsodleges fegyver: ^4%s", g_PrimaryList[iSel][Wpn_Name]);
+			}
+			else
+			{
+				g_Secondary[id] = iSel;
+				client_print_color(id, print_team_default, "^1[^4REHAB^1] ^3Masodlagos fegyver: ^4%s", g_SecondaryList[iSel][Wpn_Name]);
+			}
 
-        client_print_color(
-            id,
-            print_team_default,
-            "^1[^4REHAB^1] ^3Elsodleges fegyver: ^4%s",
-            g_PrimaryNames[selection]
-        );
+			if (is_user_alive(id))
+				GivePlayerLoadout(id);
+		}
 
-        if (is_user_alive(id))
-            give_player_loadout(id);
-    }
+		menu_destroy(menu);
+		ShowWeaponSelectMenu(id, bPrimary);
+		return;
+	}
 
-    menu_destroy(menu);
-    show_primary_menu(id);
-
-    return PLUGIN_HANDLED;
+	menu_destroy(menu);
 }
 
 // ==========================================
-// SECONDARY WEAPON SELECTION
+// LOADOUT & MODELS
 // ==========================================
 
-stock show_secondary_menu(id)
+GivePlayerLoadout(id)
 {
-    new menu = menu_create(
-        "\rR E H A B \w| \r M A S O D L A G O S",
-        "secondary_menu_handler"
-    );
+	if (!is_user_alive(id))
+		return;
 
-    for (new i = 0; i < MAX_SECONDARY_WEAPONS; i++)
-    {
-        new item[64];
-        new info[8];
+	new bool:bHadC4 = bool:user_has_weapon(id, CSW_C4);
+	strip_user_weapons(id);
 
-        if (g_Secondary[id] == i)
-        {
-            formatex(
-                item,
-                charsmax(item),
-                "\y%s \r[Kivalasztva]",
-                g_SecondaryNames[i]
-            );
-        }
-        else
-        {
-            formatex(
-                item,
-                charsmax(item),
-                "\w%s",
-                g_SecondaryNames[i]
-            );
-        }
+	give_item(id, "weapon_knife");
 
-        num_to_str(i, info, charsmax(info));
-        menu_additem(menu, item, info);
-    }
+	new p = g_Primary[id];
+	GiveWeaponWithAmmo(id, g_PrimaryList[p][Wpn_Entity], g_PrimaryList[p][Wpn_Clip], g_PrimaryList[p][Wpn_Ammo]);
 
-    menu_setprop(menu, MPROP_EXITNAME, "Vissza");
-    menu_display(id, menu);
+	new s = g_Secondary[id];
+	GiveWeaponWithAmmo(id, g_SecondaryList[s][Wpn_Entity], g_SecondaryList[s][Wpn_Clip], g_SecondaryList[s][Wpn_Ammo]);
+
+	if (bHadC4)
+		give_item(id, "weapon_c4");
+
+	cs_set_user_armor(id, 100, CS_ARMOR_VESTHELM);
+	give_item(id, "weapon_hegrenade");
+	give_item(id, "weapon_flashbang");
+	server_cmd("amx_parachute #%d", get_user_userid(id));
+
+	client_print(id, print_center, "KEZDOFELSZERELES KIOSZTVA");
 }
 
-public secondary_menu_handler(id, menu, item)
+GiveWeaponWithAmmo(id, const szWeapon[], iClip, iAmmo)
 {
-    if (item == MENU_EXIT)
-    {
-        menu_destroy(menu);
-        show_weapon_menu(id);
+	new iEnt = give_item(id, szWeapon);
+	if (iEnt > 0)
+		cs_set_weapon_ammo(iEnt, iClip);
 
-        return PLUGIN_HANDLED;
-    }
-
-    new info[8];
-
-    menu_item_getinfo(
-        menu,
-        item,
-        _,
-        info,
-        charsmax(info)
-    );
-
-    new selection = str_to_num(info);
-
-    if (selection >= 0 && selection < MAX_SECONDARY_WEAPONS)
-    {
-        g_Secondary[id] = selection;
-
-        client_print_color(
-            id,
-            print_team_default,
-            "^1[^4REHAB^1] ^3Masodlagos fegyver: ^4%s",
-            g_SecondaryNames[selection]
-        );
-
-        if (is_user_alive(id))
-            give_player_loadout(id);
-    }
-
-    menu_destroy(menu);
-    show_secondary_menu(id);
-
-    return PLUGIN_HANDLED;
+	new iWpnId = get_weaponid(szWeapon);
+	if (iWpnId > 0)
+		cs_set_user_bpammo(id, iWpnId, iAmmo);
 }
 
-// ==========================================
-// LOADOUT
-// ==========================================
-
-stock give_player_loadout(id)
+public fw_WeaponDeploy_Post(iEnt)
 {
-    if (!is_user_alive(id))
-        return;
+	if (!pev_valid(iEnt))
+		return;
 
-    strip_user_weapons(id);
+	new id = get_pdata_cbase(iEnt, 41, 4);
+	if (!is_user_alive(id))
+		return;
 
-    // Knife
-    give_item(id, "weapon_knife");
+	new iWpnId = cs_get_weapon_id(iEnt);
 
-    // Primary weapon
-    give_weapon(
-        id,
-        g_PrimaryWeapons[g_Primary[id]],
-        get_primary_clip(g_Primary[id]),
-        get_primary_ammo(g_Primary[id])
-    );
+	if (iWpnId == CSW_KNIFE)
+	{
+		ApplyModelsIfValid(id, g_KnifeVModel, g_KnifePModel);
+		return;
+	}
 
-    // Secondary weapon
-    give_weapon(
-        id,
-        g_SecondaryWeapons[g_Secondary[id]],
-        get_secondary_clip(g_Secondary[id]),
-        get_secondary_ammo(g_Secondary[id])
-    );
+	for (new i = 0; i < sizeof(g_PrimaryList); i++)
+	{
+		if (get_weaponid(g_PrimaryList[i][Wpn_Entity]) == iWpnId)
+		{
+			ApplyModelsIfValid(id, g_PrimaryList[i][Wpn_VModel], g_PrimaryList[i][Wpn_PModel]);
+			return;
+		}
+	}
 
-    // Armor and helmet
-    cs_set_user_armor(id, 100, CS_ARMOR_VESTHELM);
-
-    // Grenades
-    give_item(id, "weapon_hegrenade");
-    give_item(id, "weapon_flashbang");
-    server_cmd("amx_parachute #%d", get_user_userid(id))
-
-    client_print(
-        id,
-        print_center,
-        "KEZDOFELSZERELES KIOSZTVA"
-    );
+	for (new i = 0; i < sizeof(g_SecondaryList); i++)
+	{
+		if (get_weaponid(g_SecondaryList[i][Wpn_Entity]) == iWpnId)
+		{
+			ApplyModelsIfValid(id, g_SecondaryList[i][Wpn_VModel], g_SecondaryList[i][Wpn_PModel]);
+			return;
+		}
+	}
 }
 
-stock give_weapon(id, const weapon[], clip, ammo)
+PrecacheIfValid(const szModel[])
 {
-    new entity = give_item(id, weapon);
-
-    if (entity > 0)
-        cs_set_weapon_ammo(entity, clip);
-
-    new weapon_id = get_weaponid(weapon);
-
-    if (weapon_id > 0)
-        cs_set_user_bpammo(id, weapon_id, ammo);
+	if (szModel[0] && file_exists(szModel))
+		precache_model(szModel);
 }
 
-// ==========================================
-// AMMUNITION
-// ==========================================
-
-stock get_primary_clip(selection)
+ApplyModelsIfValid(id, const szVModel[], const szPModel[])
 {
-    switch (selection)
-    {
-        case PRIMARY_AK47, PRIMARY_M4A1: return 30;
-        case PRIMARY_AWP: return 10;
-        case PRIMARY_SCOUT: return 10;
-        case PRIMARY_MP5: return 30;
-    }
+	if (szVModel[0] && file_exists(szVModel))
+		set_pev(id, pev_viewmodel2, szVModel);
 
-    return 30;
+	if (szPModel[0] && file_exists(szPModel))
+		set_pev(id, pev_weaponmodel2, szPModel);
 }
 
-stock get_primary_ammo(selection)
+public Cmd_BlockBuy(id)
 {
-    switch (selection)
-    {
-        case PRIMARY_AK47, PRIMARY_M4A1: return 90;
-        case PRIMARY_AWP: return 30;
-        case PRIMARY_SCOUT: return 90;
-        case PRIMARY_MP5: return 120;
-    }
-
-    return 90;
-}
-
-stock get_secondary_clip(selection)
-{
-    switch (selection)
-    {
-        case SECONDARY_DEAGLE: return 7;
-        case SECONDARY_FIVESEVEN: return 20;
-        case SECONDARY_USP: return 12;
-    }
-
-    return 7;
-}
-
-stock get_secondary_ammo(selection)
-{
-    switch (selection)
-    {
-        case SECONDARY_DEAGLE: return 35;
-        case SECONDARY_FIVESEVEN: return 100;
-        case SECONDARY_USP: return 100;
-    }
-
-    return 35;
-}
-
-// ==========================================
-// BLOCK BUYING
-// ==========================================
-
-public cmd_block_buy(id)
-{
-    return PLUGIN_HANDLED;
+	return PLUGIN_HANDLED;
 }
