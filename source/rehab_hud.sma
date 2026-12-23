@@ -5,6 +5,7 @@
 native rehab_get_xp(id);
 native rehab_get_level(id);
 native rehab_get_cases(id);
+native rehab_get_active_st(id);
 
 #define PLUGIN_NAME    "REHAB Unified HUD Manager"
 #define PLUGIN_VERSION "2.0.0"
@@ -235,8 +236,12 @@ public Task_DrawMainHud()
 		show_dhudmessage(id, "Oles: %d^nHalal: %d^nAssziszt: %d^nSzint: %d (%d/%d XP)^nLadak: %d",
 			g_iKills[id], g_iDeaths[id], g_iAssists[id], iLv, iXp, iLv * 250, iCases);
 
-		set_dhudmessage(255, 220, 85, 0.90, 0.87, 0, 0.0, 1.1, 0.0, 0.0);
-		show_dhudmessage(id, "StatTrak: %d", g_iKills[id]);
+		new iSt = rehab_get_active_st(id);
+if (iSt >= 0 && is_user_alive(id))
+{
+set_dhudmessage(255, 185, 45, 0.88, 0.87, 0, 0.0, 1.1, 0.0, 0.0);
+show_dhudmessage(id, "StatTrak: %d", iSt);
+}
 	}
 }
 
