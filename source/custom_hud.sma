@@ -5,16 +5,9 @@ new g_iDeaths[33]
 new g_iAssists[33]
 new Float:g_fDamageDealt[33][33]
 
-new g_hSyncDate, g_hSyncTime, g_hSyncKDA, g_hSyncStatTrak
-
 public plugin_init()
 {
-	register_plugin("Custom HUD: Date/Time/KDA/StatTrak", "8.1", "Custom")
-
-	g_hSyncDate     = CreateHudSyncObj()
-	g_hSyncTime     = CreateHudSyncObj()
-	g_hSyncKDA      = CreateHudSyncObj()
-	g_hSyncStatTrak = CreateHudSyncObj()
+	register_plugin("Custom DHUD: Date/Time/KDA/StatTrak", "8.2", "Custom")
 
 	register_event("Damage", "Event_Damage", "b", "2!0", "3=0", "4!0")
 	register_event("DeathMsg", "Event_DeathMsg", "a")
@@ -97,23 +90,23 @@ public Task_DrawHud()
 	{
 		id = players[i]
 
-		// 1. Top-Center: Date -> RICH LAVENDER PURPLE
-		set_hudmessage(185, 120, 255, -1.0, 0.015, 0, 0.0, 1.2, 0.0, 0.0, -1)
-		ShowSyncHudMsg(id, g_hSyncDate, "%s", szDate)
+		// 1. Top-Center: Date -> RICH LAVENDER PURPLE (Large DHUD Font)
+		set_dhudmessage(185, 120, 255, -1.0, 0.015, 0, 0.0, 1.1, 0.0, 0.0)
+		show_dhudmessage(id, "%s", szDate)
 
-		// 2. Top-Center (below Date): Time -> WARM AMBER ORANGE
-		set_hudmessage(255, 165, 65, -1.0, 0.045, 0, 0.0, 1.2, 0.0, 0.0, -1)
-		ShowSyncHudMsg(id, g_hSyncTime, "%s", szTime)
+		// 2. Top-Center (below Date): Time -> WARM AMBER ORANGE (Large DHUD Font)
+		set_dhudmessage(255, 165, 65, -1.0, 0.055, 0, 0.0, 1.1, 0.0, 0.0)
+		show_dhudmessage(id, "%s", szTime)
 
-		// 3. Top-Left (under Radar): K/D/A -> SKY BLUE (or CORAL RED if negative K/D)
+		// 3. Top-Left (under Radar): Separate K / D / A lines -> SKY BLUE (or CORAL RED if negative K/D)
 		if (g_iDeaths[id] > g_iKills[id])
-			set_hudmessage(255, 95, 105, 0.02, 0.25, 0, 0.0, 1.2, 0.0, 0.0, -1)
+			set_dhudmessage(255, 95, 105, 0.02, 0.24, 0, 0.0, 1.1, 0.0, 0.0)
 		else
-			set_hudmessage(85, 175, 255, 0.02, 0.25, 0, 0.0, 1.2, 0.0, 0.0, -1)
-		ShowSyncHudMsg(id, g_hSyncKDA, "K: %d  D: %d  A: %d", g_iKills[id], g_iDeaths[id], g_iAssists[id])
+			set_dhudmessage(85, 175, 255, 0.02, 0.24, 0, 0.0, 1.1, 0.0, 0.0)
+		show_dhudmessage(id, "Kills: %d^nDeaths: %d^nAssists: %d", g_iKills[id], g_iDeaths[id], g_iAssists[id])
 
-		// 4. Bottom-Right (above Ammo/Money): StatTrak -> GOLDEN YELLOW
-		set_hudmessage(255, 220, 85, 0.84, 0.81, 0, 0.0, 1.2, 0.0, 0.0, -1)
-		ShowSyncHudMsg(id, g_hSyncStatTrak, "StatTrak: %d", g_iKills[id])
+		// 4. Bottom-Right (above Ammo/Money): StatTrak -> GOLDEN YELLOW (Large DHUD Font)
+		set_dhudmessage(255, 220, 85, 0.80, 0.80, 0, 0.0, 1.1, 0.0, 0.0)
+		show_dhudmessage(id, "StatTrak: %d", g_iKills[id])
 	}
 }
