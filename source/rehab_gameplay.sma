@@ -782,7 +782,7 @@ public WeaponMenu_Handler(id, menu, item)
 ShowWeaponSelectMenu(id, bool:bPrimary)
 {
 	new menu = menu_create(
-		bPrimary ? "\rR E H A B \w| \r E L S O D L E G E S" : "\rR E H A B \w| \r M A S O D L A G O S",
+		bPrimary ? "^n^n^n^n^n^n^n^n^n^n^n^n\rR E H A B \w| \r E L S O D L E G E S" : "^n^n^n^n^n^n^n^n^n^n^n^n\rR E H A B \w| \r M A S O D L A G O S",
 		bPrimary ? "Primary_Handler" : "Secondary_Handler"
 	);
 	new iMax = bPrimary ? sizeof(g_PrimaryList) : sizeof(g_SecondaryList);
