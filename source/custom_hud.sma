@@ -5,16 +5,16 @@ new g_iDeaths[33]
 new g_iAssists[33]
 new Float:g_fDamageDealt[33][33]
 
-new g_hSyncDate, g_hSyncTime, g_hSyncStatTrak, g_hSyncKDA
+new g_hSyncDate, g_hSyncTime, g_hSyncKDA, g_hSyncStatTrak
 
 public plugin_init()
 {
-	register_plugin("Pastel HUD: Date/Time/StatTrak/KDA", "8.0", "Custom")
+	register_plugin("Custom HUD: Date/Time/KDA/StatTrak", "8.1", "Custom")
 
 	g_hSyncDate     = CreateHudSyncObj()
 	g_hSyncTime     = CreateHudSyncObj()
-	g_hSyncStatTrak = CreateHudSyncObj()
 	g_hSyncKDA      = CreateHudSyncObj()
+	g_hSyncStatTrak = CreateHudSyncObj()
 
 	register_event("Damage", "Event_Damage", "b", "2!0", "3=0", "4!0")
 	register_event("DeathMsg", "Event_DeathMsg", "a")
@@ -69,7 +69,6 @@ public Event_DeathMsg()
 			g_iKills[iKiller]++
 	}
 
-	// Award an Assist to any teammate who dealt >= 40 damage to the victim (excluding the killer)
 	if (iVictim && is_user_connected(iVictim))
 	{
 		new iVictimTeam = get_user_team(iVictim)
@@ -98,24 +97,23 @@ public Task_DrawHud()
 	{
 		id = players[i]
 
-		// 1. Top-Center: Date -> PASTEL BLUE
-		set_hudmessage(145, 195, 255, -1.0, 0.02, 0, 0.0, 1.2, 0.0, 0.0, -1)
+		// 1. Top-Center: Date -> RICH LAVENDER PURPLE
+		set_hudmessage(185, 120, 255, -1.0, 0.015, 0, 0.0, 1.2, 0.0, 0.0, -1)
 		ShowSyncHudMsg(id, g_hSyncDate, "%s", szDate)
 
-		// 2. Top-Center (Line 2): Time -> PASTEL YELLOW
-		set_hudmessage(255, 240, 150, -1.0, 0.055, 0, 0.0, 1.2, 0.0, 0.0, -1)
+		// 2. Top-Center (below Date): Time -> WARM AMBER ORANGE
+		set_hudmessage(255, 165, 65, -1.0, 0.045, 0, 0.0, 1.2, 0.0, 0.0, -1)
 		ShowSyncHudMsg(id, g_hSyncTime, "%s", szTime)
 
-		// 3. Bottom-Left (Above HP/Armor): StatTrak -> PASTEL PURPLE
-		set_hudmessage(205, 165, 255, 0.02, 0.84, 0, 0.0, 1.2, 0.0, 0.0, -1)
-		ShowSyncHudMsg(id, g_hSyncStatTrak, "StatTrak: %d", g_iKills[id])
-
-		// 4. Bottom-Right (Above Ammo/Money): K/D/A -> PASTEL ORANGE (or PASTEL RED if negative K/D)
+		// 3. Top-Left (under Radar): K/D/A -> SKY BLUE (or CORAL RED if negative K/D)
 		if (g_iDeaths[id] > g_iKills[id])
-			set_hudmessage(255, 135, 145, 0.80, 0.81, 0, 0.0, 1.2, 0.0, 0.0, -1)
+			set_hudmessage(255, 95, 105, 0.02, 0.25, 0, 0.0, 1.2, 0.0, 0.0, -1)
 		else
-			set_hudmessage(255, 190, 130, 0.80, 0.81, 0, 0.0, 1.2, 0.0, 0.0, -1)
-
+			set_hudmessage(85, 175, 255, 0.02, 0.25, 0, 0.0, 1.2, 0.0, 0.0, -1)
 		ShowSyncHudMsg(id, g_hSyncKDA, "K: %d  D: %d  A: %d", g_iKills[id], g_iDeaths[id], g_iAssists[id])
+
+		// 4. Bottom-Right (above Ammo/Money): StatTrak -> GOLDEN YELLOW
+		set_hudmessage(255, 220, 85, 0.84, 0.81, 0, 0.0, 1.2, 0.0, 0.0, -1)
+		ShowSyncHudMsg(id, g_hSyncStatTrak, "StatTrak: %d", g_iKills[id])
 	}
 }
