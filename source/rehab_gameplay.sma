@@ -1,3 +1,15 @@
+
+
+native rehab_daily_wait(id);
+native rehab_claim_daily(id);
+native rehab_get_quest(id, qid);
+native rehab_claim_quest(id, qid);
+native rehab_has_cosmetic(id, itemId);
+native rehab_buy_cosmetic(id, itemId, price);
+native rehab_top_count(cat);
+native rehab_top_get(cat, idx, szName[], nameLen);
+
+
 #pragma tabsize 0
 #include <amxmodx>
 #include <amxmisc>
@@ -128,19 +140,11 @@ g_iSkinCount++;
 fclose(f);
 }
 
-native rehab_claim_daily(id)
-native rehab_daily_wait(id)
-native rehab_get_quest(id, q_idx)
-native rehab_claim_quest(id, q_idx)
-native rehab_has_cosmetic(id, bit)
-native rehab_buy_cosmetic(id, bit, price)
-native rehab_top_count(cat)
-native rehab_top_get(cat, rank, name[], len)
-new bool:g_bUseTracers[33], bool:g_bUseGlow[33]
+new bool:g_bUseTracers[33];
+new bool:g_bUseGlow[33];
 
 public plugin_init()
 {
-register_plugin(PLUGIN_NAME, PLUGIN_VERSION, PLUGIN_AUTHOR);
 register_clcmd("rehab_menu", "Cmd_MainMenu");
 register_clcmd("spray", "Cmd_MainMenu");
     register_clcmd("say /top10", "Cmd_OpenTop10")
@@ -393,6 +397,7 @@ menu_additem(menu, fmt("\y[Piac / Adas-vetel] \w(%d db)", rehab_mkt_count()), "m
 menu_additem(menu, "\y[Csere Jatekossal]", "trade");
 menu_additem(menu, "\y[Jatekosinfo]", "profile");
 menu_additem(menu, "\y[Statisztikak]", "stats");
+menu_additem(menu, "\y[Napi / Kuldetesek]", "daily_quest");
 menu_additem(menu, "\y[Beallitasok]^n", "settings");
 menu_additem(menu, "\rKilepes", "exit");
 menu_setprop(menu, MPROP_PERPAGE, 0);
@@ -424,6 +429,7 @@ else if (equal(szInfo, "trade")) ShowTradeTargetMenu(id);
 else if (equal(szInfo, "profile")) ShowProfileMenu(id);
 else if (equal(szInfo, "stats")) ShowStatsMenu(id);
 else if (equal(szInfo, "settings")) ShowSettingsMenu(id);
+else if (equal(szInfo, "daily_quest")) Show_DailyQuestMenu(id);
 }
 menu_destroy(menu);
 return PLUGIN_HANDLED;
@@ -950,4 +956,57 @@ public fw_TraceAttack_Post(iEnt, iAttacker, Float:fDmg, Float:fDir[3], iTrace, i
     message_begin(MSG_BROADCAST, SVC_TEMPENTITY); write_byte(TE_TRACER)
     engfunc(EngFunc_WriteCoord, fStart[0]); engfunc(EngFunc_WriteCoord, fStart[1]); engfunc(EngFunc_WriteCoord, fStart[2])
     engfunc(EngFunc_WriteCoord, fEnd[0]); engfunc(EngFunc_WriteCoord, fEnd[1]); engfunc(EngFunc_WriteCoord, fEnd[2]); message_end()
+}
+
+public ShowDailyQuestMenu(id) {
+    if (!is_user_connected(id)) return
+    new menu = menu_create("^n^n^n^n^n^n^n^n^n^n^n^n\rR E H A B \w| \rN A P I  &  K U L D E T E S E K", "DailyQuest_Handler")
+    new iWait = rehab_daily_wait(id)
+    new szDaily[64]
+    if (iWait <= 0) {
+        menu_additem(menu, "\yNapi jutalom \w[\rELERHETO\w]", "daily")
+    } else {
+        formatex(szDaily, charsmax(szDaily), "\dNapi jutalom (%d mp)", iWait)
+        menu_additem(menu, szDaily, "daily_wait")
+    }
+
+    new cur, req = 10, szItem[128], szQId[16]
+    new const szNames[3][] = { "Fejlovesegek (HS)", "Keselesek", "Osszes oles" }
+    new const iReqs[3] = { 10, 2, 25 }
+    for (new q = 0; q < 3; q++) {
+        cur = rehab_get_quest(id, q)
+        req = iReqs[q]
+        if (cur >= req)
+            formatex(szItem, charsmax(szItem), "\w%s \y[%d/%d] \r[IGENYELHETO]", szNames[q], cur, req)
+        else
+            formatex(szItem, charsmax(szItem), "\w%s \d[%d/%d]", szNames[q], cur, req)
+        formatex(szQId, charsmax(szQId), "q_%d", q)
+        menu_additem(menu, szItem, szQId)
+    }
+    menu_setprop(menu, MPROP_EXITNAME, "Vissza")
+    menu_display(id, menu, 0)
+}
+
+public DailyQuest_Handler(id, menu, item) {
+    if (item == MENU_EXIT) {
+        menu_destroy(menu)
+        ShowMainMenu(id)
+        return PLUGIN_HANDLED
+    }
+    new szInfo[16], dummy
+    menu_item_getinfo(menu, item, dummy, szInfo, charsmax(szInfo), "", 0, dummy)
+    menu_destroy(menu)
+
+    if (equal(szInfo, "daily")) {
+        new iReward = rehab_claim_daily(id)
+        client_print_color(id, print_team_default, "^1[^4REHAB^1] ^3Napi jutalom igenyelve: ^4+%d", iReward)
+    } else if (equal(szInfo, "q_0")) {
+        rehab_claim_quest(id, 0)
+    } else if (equal(szInfo, "q_1")) {
+        rehab_claim_quest(id, 1)
+    } else if (equal(szInfo, "q_2")) {
+        rehab_claim_quest(id, 2)
+    }
+    ShowDailyQuestMenu(id)
+    return PLUGIN_HANDLED
 }
