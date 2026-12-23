@@ -4,9 +4,10 @@
 #include <cstrike>
 #include <fun>
 #include <engine>
+#include <hamsandwich>
 
 #define PLUGIN_NAME "REHAB Player Menu"
-#define PLUGIN_VERSION "1.2.1"
+#define PLUGIN_VERSION "1.3.0"
 #define PLUGIN_AUTHOR "miloxx"
 
 #define MAX_PLAYERS 32
@@ -29,7 +30,8 @@
 new g_Primary[MAX_PLAYERS + 1];
 new g_Secondary[MAX_PLAYERS + 1];
 
-new const g_PrimaryNames[MAX_PRIMARY_WEAPONS][] = {
+new const g_PrimaryNames[MAX_PRIMARY_WEAPONS][] =
+{
     "AK-47",
     "M4A1",
     "AWP",
@@ -37,7 +39,8 @@ new const g_PrimaryNames[MAX_PRIMARY_WEAPONS][] = {
     "MP5"
 };
 
-new const g_PrimaryWeapons[MAX_PRIMARY_WEAPONS][] = {
+new const g_PrimaryWeapons[MAX_PRIMARY_WEAPONS][] =
+{
     "weapon_ak47",
     "weapon_m4a1",
     "weapon_awp",
@@ -45,13 +48,15 @@ new const g_PrimaryWeapons[MAX_PRIMARY_WEAPONS][] = {
     "weapon_mp5navy"
 };
 
-new const g_SecondaryNames[MAX_SECONDARY_WEAPONS][] = {
+new const g_SecondaryNames[MAX_SECONDARY_WEAPONS][] =
+{
     "Desert Eagle",
     "Five-Seven",
     "USP"
 };
 
-new const g_SecondaryWeapons[MAX_SECONDARY_WEAPONS][] = {
+new const g_SecondaryWeapons[MAX_SECONDARY_WEAPONS][] =
+{
     "weapon_deagle",
     "weapon_fiveseven",
     "weapon_usp"
@@ -69,8 +74,8 @@ public plugin_init()
         PLUGIN_AUTHOR
     );
 
-    // Main menu command
     register_clcmd("rehab_menu", "cmd_main_menu");
+    register_clcmd("spray", "cmd_spray_menu");
 
     // B button - weapon menu
     register_clcmd("buy", "cmd_weapon_menu");
@@ -107,8 +112,13 @@ public plugin_init()
     register_clcmd("nvgs", "cmd_block_buy");
     register_clcmd("defuser", "cmd_block_buy");
 
-    // Spawn event
-    register_event("ResetHUD", "event_spawn", "be");
+    // Player spawn hook
+    RegisterHam(
+        Ham_Spawn,
+        "player",
+        "fw_PlayerSpawn_Post",
+        1
+    );
 }
 
 // ==========================================
@@ -127,7 +137,7 @@ public client_disconnected(id)
 }
 
 // ==========================================
-// T BUTTON - SPRAY IMPULSE 201
+// T BUTTON - IMPULSE 201 & SPRAY CMD
 // ==========================================
 
 public client_impulse(id, impulse)
@@ -144,11 +154,19 @@ public client_impulse(id, impulse)
     return PLUGIN_CONTINUE;
 }
 
+public cmd_spray_menu(id)
+{
+    if (is_user_alive(id))
+        show_main_menu(id);
+
+    return PLUGIN_HANDLED;
+}
+
 // ==========================================
 // SPAWN
 // ==========================================
 
-public event_spawn(id)
+public fw_PlayerSpawn_Post(id)
 {
     if (!is_user_alive(id))
         return;
@@ -193,12 +211,12 @@ stock show_main_menu(id)
         "main_menu_handler"
     );
 
-    menu_additem(menu, "\y[Fegyervalaszto]", "weapons");
+    menu_additem(menu, "\y[Fegyvervalaszto]", "weapons");
     menu_additem(menu, "\y[Jatekosinfo]", "profile");
     menu_additem(menu, "\y[Statisztikak]", "stats");
     menu_additem(menu, "\y[Beallitasok]", "settings");
 
-    menu_setprop(menu, MPROP_EXITNAME, "Kilépés");
+    menu_setprop(menu, MPROP_EXITNAME, "Kilepes");
     menu_display(id, menu);
 }
 
@@ -226,9 +244,9 @@ public main_menu_handler(id, menu, item)
     }
     else
     {
-        client_print(
+        client_print_color(
             id,
-            print_chat,
+            print_team_default,
             "^1[^4REHAB^1] ^3Ez a funkcio hamarosan elerheto."
         );
     }
@@ -299,17 +317,17 @@ public weapon_menu_handler(id, menu, item)
         {
             give_player_loadout(id);
 
-            client_print(
+            client_print_color(
                 id,
-                print_chat,
+                print_team_default,
                 "^1[^4REHAB^1] ^3Felszereles frissitve!"
             );
         }
         else
         {
-            client_print(
+            client_print_color(
                 id,
-                print_chat,
+                print_team_default,
                 "^1[^4REHAB^1] ^3Eletben kell lenned a felszereleshez."
             );
         }
@@ -327,7 +345,7 @@ public weapon_menu_handler(id, menu, item)
 stock show_primary_menu(id)
 {
     new menu = menu_create(
-        "\rR E H A B \w| \r M E N U ",
+        "\rR E H A B \w| \r E L S O D L E G E S",
         "primary_menu_handler"
     );
 
@@ -341,7 +359,7 @@ stock show_primary_menu(id)
             formatex(
                 item,
                 charsmax(item),
-                "\y%s \d[SELECTED]",
+                "\y%s \r[Kivalasztva]",
                 g_PrimaryNames[i]
             );
         }
@@ -389,10 +407,10 @@ public primary_menu_handler(id, menu, item)
     {
         g_Primary[id] = selection;
 
-        client_print(
+        client_print_color(
             id,
-            print_chat,
-            "^1[^4REHAB^1] ^3Elsodleges fegyver: %s",
+            print_team_default,
+            "^1[^4REHAB^1] ^3Elsodleges fegyver: ^4%s",
             g_PrimaryNames[selection]
         );
 
@@ -413,7 +431,7 @@ public primary_menu_handler(id, menu, item)
 stock show_secondary_menu(id)
 {
     new menu = menu_create(
-        "\r R E H A B \w| \r M E N U ",
+        "\rR E H A B \w| \r M A S O D L A G O S",
         "secondary_menu_handler"
     );
 
@@ -427,7 +445,7 @@ stock show_secondary_menu(id)
             formatex(
                 item,
                 charsmax(item),
-                "\y%s \d[SELECTED]",
+                "\y%s \r[Kivalasztva]",
                 g_SecondaryNames[i]
             );
         }
@@ -475,10 +493,10 @@ public secondary_menu_handler(id, menu, item)
     {
         g_Secondary[id] = selection;
 
-        client_print(
+        client_print_color(
             id,
-            print_chat,
-            "^1[^4REHAB^1] ^3Masodlagos fegyver: %s",
+            print_team_default,
+            "^1[^4REHAB^1] ^3Masodlagos fegyver: ^4%s",
             g_SecondaryNames[selection]
         );
 
@@ -532,7 +550,7 @@ stock give_player_loadout(id)
     client_print(
         id,
         print_center,
-        "^1[^4REHAB^1] ^3KEZDOFELSZERELES KIOSZTVA"
+        "KEZDOFELSZERELES KIOSZTVA"
     );
 }
 
