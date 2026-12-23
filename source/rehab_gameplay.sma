@@ -110,6 +110,8 @@ new const g_BlockedBuyCmds[][] =
 
 new g_Primary[33], g_Secondary[33], bool:g_bCustomModels[33], bool:g_bOpeningCase[33];
 new g_iRollStep[33], g_iWonSkin[33], g_iSelectedSlot[33], g_pDeathFx;
+new Float:g_fRoundStartTime;
+new g_iRoundNum;
 
 public plugin_precache()
 {
@@ -129,6 +131,8 @@ register_clcmd("spray", "Cmd_MainMenu");
 register_clcmd("say /menu", "Cmd_MainMenu");
 register_clcmd("buy", "Cmd_WeaponMenu");
 register_clcmd("buyequip", "Cmd_WeaponMenu");
+register_event("HLTV", "Event_NewRound", "a", "1=0", "2=0");
+register_event("TextMsg", "Event_RoundReset", "a", "2=#Game_Commencing", "2=#Game_will_restart_in");
 
 for (new i = 0; i != sizeof(g_BlockedBuyCmds); i++)
 register_clcmd(g_BlockedBuyCmds[i], "Cmd_BlockBuy");
@@ -143,6 +147,30 @@ RegisterHam(Ham_Item_Deploy, "weapon_m4a1", "fw_WeaponDeploy_Post", 1);
 RegisterHam(Ham_Item_Deploy, "weapon_awp", "fw_WeaponDeploy_Post", 1);
 RegisterHam(Ham_Item_Deploy, "weapon_deagle", "fw_WeaponDeploy_Post", 1);
 RegisterHam(Ham_Item_Deploy, "weapon_knife", "fw_WeaponDeploy_Post", 1);
+}
+
+public Event_RoundReset()
+{
+g_iRoundNum = 0;
+}
+
+public Event_NewRound()
+{
+g_iRoundNum++;
+g_fRoundStartTime = get_gametime();
+}
+
+bool:CanChangeWeapons(id)
+{
+if (!is_user_alive(id))
+return true;
+
+if ((get_gametime() - g_fRoundStartTime) > 15.0)
+{
+client_print_color(id, print_team_default, "^1[^4REHAB^1] ^3A fegyvervaltas csak a kor elso 15 masodperceben erheto el!");
+return false;
+}
+return true;
 }
 
 public client_putinserver(id)
@@ -199,7 +227,7 @@ if (bHadC4) give_item(id, "weapon_c4");
 cs_set_user_armor(id, 100, CS_ARMOR_VESTHELM);
 give_item(id, "weapon_hegrenade");
 give_item(id, "weapon_flashbang");
-client_print(id, print_center, "KEZDOFELSZERELES KIOSZTVA");
+client_print(id, print_center, "- %d / 30. kor -", max(1, g_iRoundNum));
 }
 
 GiveWeaponWithAmmo(id, const szWeapon[], iClip, iAmmo)
@@ -340,7 +368,12 @@ client_print_color(0, id, "^1[^4REHAB^1] ^3%s ^1kinyitott egy ladabol: ^4%s^1!",
 }
 
 public Cmd_MainMenu(id) { if (is_user_connected(id)) ShowMainMenu(id); return PLUGIN_HANDLED; }
-public Cmd_WeaponMenu(id) { if (is_user_connected(id)) ShowWeaponMenu(id); return PLUGIN_HANDLED; }
+public Cmd_WeaponMenu(id)
+{
+if (is_user_connected(id) && CanChangeWeapons(id))
+ShowWeaponMenu(id);
+return PLUGIN_HANDLED;
+}
 
 ShowMainMenu(id)
 {
@@ -365,7 +398,7 @@ if (item != MENU_EXIT)
 new szInfo[16];
 menu_item_getinfo(menu, item, _, szInfo, charsmax(szInfo));
 
-if (equal(szInfo, "weapons")) ShowWeaponMenu(id);
+if (equal(szInfo, "weapons")) { if (CanChangeWeapons(id)) ShowWeaponMenu(id); }
 else if (equal(szInfo, "case")) StartCaseOpen(id);
 else if (equal(szInfo, "inventory")) ShowInventorySlotsMenu(id);
 else if (equal(szInfo, "profile")) ShowProfileMenu(id);
@@ -595,7 +628,14 @@ if (equal(szInfo, "primary")) ShowWeaponSelectMenu(id, true);
 else if (equal(szInfo, "secondary")) ShowWeaponSelectMenu(id, false);
 else if (equal(szInfo, "apply"))
 {
-if (is_user_alive(id)) { GivePlayerLoadout(id); client_print_color(id, print_team_default, "^1[^4REHAB^1] ^3Felszereles frissitve!"); }
+if (is_user_alive(id))
+{
+if (CanChangeWeapons(id))
+{
+GivePlayerLoadout(id);
+client_print_color(id, print_team_default, "^1[^4REHAB^1] ^3Felszereles frissitve!");
+}
+}
 else client_print_color(id, print_team_default, "^1[^4REHAB^1] ^3Eletben kell lenned a felszereleshez.");
 }
 else if (equal(szInfo, "back")) ShowMainMenu(id);
