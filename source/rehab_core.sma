@@ -93,6 +93,14 @@ new g_iMsgMoney;
 
 public plugin_natives()
 {
+    register_native("rehab_claim_daily", "native_claim_daily")
+    register_native("rehab_daily_wait", "native_daily_wait")
+    register_native("rehab_get_quest", "native_get_quest")
+    register_native("rehab_claim_quest", "native_claim_quest")
+    register_native("rehab_has_cosmetic", "native_has_cosmetic")
+    register_native("rehab_buy_cosmetic", "native_buy_cosmetic")
+    register_native("rehab_top_count", "native_top_count")
+    register_native("rehab_top_get", "native_top_get")
 register_native("server_database_is_ready", "Native_DbReady");
 register_native("server_identity_is_ready", "Native_IdReady");
 register_native("server_identity_get_profile_id", "Native_IdProfile");
