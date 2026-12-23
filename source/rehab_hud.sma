@@ -77,19 +77,22 @@ public Event_DeathMsg() {
     }
 }
 public Task_DrawMainHud() {
-    new iPlayers[32], iNum, id; get_players(iPlayers, iNum, "ch")
-    for (new i = 0; i != iNum; i++) {
-        id = iPlayers[i]; if (!g_bShowMainHud[id]) continue
-        new iTarget = is_user_alive(id) ? id : pev(id, pev_iuser2)
-        if (!is_user_connected(iTarget)) continue
-        new szName[32]; get_user_name(iTarget, szName, charsmax(szName))
-        new iLv = rehab_get_level(iTarget), iXp = rehab_get_xp(iTarget), iKills = get_user_frags(iTarget), iDeaths = cs_get_user_deaths(iTarget)
-        new Float:fKd = (iDeaths > 0) ? (float(iKills) / float(iDeaths)) : float(iKills)
-        set_hudmessage(220, 225, 235, 0.015, 0.02, 0, 0.0, 1.1, 0.05, 0.05, -1)
-        ShowSyncHudMsg(id, g_hMainSync, ".:[ R E H A B  |  D D 2 ]:.^n» Nev: %s^n» Szint: Lv.%d (%d/%d XP)^n» K/D/A: %d / %d / %d (%.2f)^n» Ladak: %d db  |  Penz: $%d", szName, iLv, iXp, iLv * 250, iKills, iDeaths, g_iAssists[iTarget], fKd, rehab_get_cases(iTarget), rehab_get_cash(iTarget))
-        new iSt = is_user_alive(id) ? rehab_get_active_st(id) : -1
-        if (iSt >= 0) { set_dhudmessage(255, 185, 45, 0.88, 0.87, 0, 0.0, 1.1, 0.0, 0.0); show_dhudmessage(id, "[ StatTrak: %d ]", iSt); }
-    }
+new iPlayers[32], iNum, id; get_players(iPlayers, iNum, "ch")
+for (new i = 0; i != iNum; i++) {
+id = iPlayers[i]; if (!g_bShowMainHud[id]) continue
+new iTarget = is_user_alive(id) ? id : pev(id, pev_iuser2)
+if (!is_user_connected(iTarget)) continue
+new szName[32]; get_user_name(iTarget, szName, charsmax(szName))
+new iLv = rehab_get_level(iTarget), iXp = rehab_get_xp(iTarget), iKills = get_user_frags(iTarget), iDeaths = cs_get_user_deaths(iTarget)
+new Float:fKd = (iDeaths > 0) ? (float(iKills) / float(iDeaths)) : float(iKills)
+if (iDeaths > iKills)
+set_hudmessage(255, 95, 105, 0.015, 0.28, 0, 0.0, 1.1, 0.05, 0.05, 3)
+else
+set_hudmessage(85, 175, 255, 0.015, 0.28, 0, 0.0, 1.1, 0.05, 0.05, 3)
+ShowSyncHudMsg(id, g_hMainSync, ".:[ R E H A B  |  D D 2 ]:.^n» Nev: %s^n» Szint: Lv.%d (%d/%d XP)^n» K/D/A: %d / %d / %d (%.2f)^n» Ladak: %d db  |  Penz: $%d", szName, iLv, iXp, iLv * 250, iKills, iDeaths, g_iAssists[iTarget], fKd, rehab_get_cases(iTarget), rehab_get_cash(iTarget))
+new iSt = is_user_alive(id) ? rehab_get_active_st(id) : -1
+if (iSt >= 0) { set_dhudmessage(255, 185, 45, 0.88, 0.87, 0, 0.0, 1.1, 0.0, 0.0); show_dhudmessage(id, "[ StatTrak: %d ]", iSt); }
+}
 }
 LoadRotatingHudIni() {
     new szCfgDir[64], szFile[192]; get_configsdir(szCfgDir, charsmax(szCfgDir)); formatex(szFile, charsmax(szFile), "%s/rotating_hud.ini", szCfgDir)
