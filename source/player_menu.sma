@@ -546,6 +546,7 @@ stock give_player_loadout(id)
     // Grenades
     give_item(id, "weapon_hegrenade");
     give_item(id, "weapon_flashbang");
+    server_cmd("amx_parachute #%d", get_user_userid(id))
 
     client_print(
         id,
