@@ -1,100 +1,58 @@
 #include <amxmodx>
 
-// Hides EVERYTHING default (Ammo, Crosshair, Flashlight, HP, Armor, Radar, Timer, Money)
-// Keep only the Killfeed visible!
-#define HIDE_ALL_DEFAULT ((1<<0) | (1<<1) | (1<<3) | (1<<4) | (1<<5))
-
-new const g_szSlot1Weapons[][] = {
-	"weapon_m4a1", "weapon_ak47", "weapon_awp", "weapon_aug", "weapon_sg552",
-	"weapon_famas", "weapon_galil", "weapon_mp5navy", "weapon_p90", "weapon_ump45",
-	"weapon_mac10", "weapon_tmp", "weapon_scout", "weapon_g3sg1", "weapon_sg550",
-	"weapon_m3", "weapon_xm1014", "weapon_m249"
-}
-
-new const g_szSlot2Weapons[][] = {
-	"weapon_deagle", "weapon_usp", "weapon_glock18", "weapon_p228", "weapon_elite", "weapon_fiveseven"
-}
-
-new const g_szSlot4Weapons[][] = {
-	"weapon_hegrenade", "weapon_flashbang", "weapon_smokegrenade"
-}
-
 new g_iKills[33]
-new g_iArmor[33]
-new g_iLastWeapon[33]
-new g_iCurrentWeapon[33]
-new g_iMsgHideWeapon
+new g_iDeaths[33]
+new g_iAssists[33]
+new Float:g_fDamageDealt[33][33]
 
-new g_hSyncCrosshair, g_hSyncHp, g_hSyncArmor, g_hSyncRight
+new g_hSyncDate, g_hSyncTime, g_hSyncStatTrak, g_hSyncKDA
 
 public plugin_init()
 {
-	register_plugin("Full Custom HUD + Crosshair + Switcher", "7.0", "Custom")
+	register_plugin("Pastel HUD: Date/Time/StatTrak/KDA", "8.0", "Custom")
 
-	g_hSyncCrosshair = CreateHudSyncObj()
-	g_hSyncHp        = CreateHudSyncObj()
-	g_hSyncArmor     = CreateHudSyncObj()
-	g_hSyncRight     = CreateHudSyncObj()
+	g_hSyncDate     = CreateHudSyncObj()
+	g_hSyncTime     = CreateHudSyncObj()
+	g_hSyncStatTrak = CreateHudSyncObj()
+	g_hSyncKDA      = CreateHudSyncObj()
 
-	g_iMsgHideWeapon = get_user_msgid("HideWeapon")
-	register_message(g_iMsgHideWeapon, "Message_HideWeapon")
-
+	register_event("Damage", "Event_Damage", "b", "2!0", "3=0", "4!0")
 	register_event("DeathMsg", "Event_DeathMsg", "a")
-	register_event("Battery", "Event_Battery", "be")
 	register_event("ResetHUD", "Event_ResetHUD", "be")
-	register_event("CurWeapon", "Event_CurWeapon", "be", "1=1")
 
-	// Server-side weapon switching (replaces client slot selection hidden by 1<<0)
-	register_clcmd("slot1", "Cmd_Slot1")
-	register_clcmd("slot2", "Cmd_Slot2")
-	register_clcmd("slot3", "Cmd_Slot3")
-	register_clcmd("slot4", "Cmd_Slot4")
-	register_clcmd("slot5", "Cmd_Slot5")
-	register_clcmd("lastinv", "Cmd_LastInv")
-	register_clcmd("invnext", "Cmd_InvNext")
-	register_clcmd("invprev", "Cmd_InvPrev")
-
-	set_task(0.25, "Task_DrawHud", 1001, _, _, "b")
+	set_task(1.0, "Task_DrawHud", 1001, _, _, "b")
 }
 
 public client_connect(id)
 {
 	g_iKills[id] = 0
-	g_iArmor[id] = 0
-	g_iLastWeapon[id] = 0
-	g_iCurrentWeapon[id] = 0
-}
+	g_iDeaths[id] = 0
+	g_iAssists[id] = 0
 
-public Message_HideWeapon(iMsgId, iDest, id)
-{
-	if (is_user_alive(id))
-		set_msg_arg_int(1, ARG_BYTE, get_msg_arg_int(1) | HIDE_ALL_DEFAULT)
-	return PLUGIN_CONTINUE
+	for (new i = 1; i <= 32; i++)
+	{
+		g_fDamageDealt[id][i] = 0.0
+		g_fDamageDealt[i][id] = 0.0
+	}
 }
 
 public Event_ResetHUD(id)
 {
-	if (is_user_alive(id))
-	{
-		message_begin(MSG_ONE, g_iMsgHideWeapon, _, id)
-		write_byte(HIDE_ALL_DEFAULT)
-		message_end()
-	}
+	for (new i = 1; i <= 32; i++)
+		g_fDamageDealt[i][id] = 0.0
 }
 
-public Event_CurWeapon(id)
+public Event_Damage(iVictim)
 {
-	new iWpn = read_data(2)
-	if (iWpn != g_iCurrentWeapon[id])
-	{
-		g_iLastWeapon[id] = g_iCurrentWeapon[id]
-		g_iCurrentWeapon[id] = iWpn
-	}
-}
+	new iAttacker = get_user_attacker(iVictim)
+	if (!iAttacker || iAttacker == iVictim || !is_user_connected(iAttacker))
+		return
 
-public Event_Battery(id)
-{
-	g_iArmor[id] = read_data(1)
+	if (get_user_team(iAttacker) != get_user_team(iVictim))
+	{
+		new iDmg = read_data(2)
+		g_fDamageDealt[iAttacker][iVictim] += float(iDmg)
+	}
 }
 
 public Event_DeathMsg()
@@ -102,172 +60,62 @@ public Event_DeathMsg()
 	new iKiller = read_data(1)
 	new iVictim = read_data(2)
 
-	if (!iKiller || iKiller == iVictim || !is_user_connected(iKiller))
-		return
+	if (iVictim && is_user_connected(iVictim))
+		g_iDeaths[iVictim]++
 
-	if (get_user_team(iKiller) != get_user_team(iVictim))
-		g_iKills[iKiller]++
-}
-
-// --- Weapon Switching Handlers ---
-public Cmd_Slot1(id)
-{
-	if (!is_user_alive(id)) return PLUGIN_CONTINUE
-	SwitchFromList(id, g_szSlot1Weapons, sizeof(g_szSlot1Weapons))
-	return PLUGIN_HANDLED
-}
-
-public Cmd_Slot2(id)
-{
-	if (!is_user_alive(id)) return PLUGIN_CONTINUE
-	SwitchFromList(id, g_szSlot2Weapons, sizeof(g_szSlot2Weapons))
-	return PLUGIN_HANDLED
-}
-
-public Cmd_Slot3(id)
-{
-	if (!is_user_alive(id)) return PLUGIN_CONTINUE
-	if (user_has_weapon(id, CSW_KNIFE))
-		engclient_cmd(id, "weapon_knife")
-	return PLUGIN_HANDLED
-}
-
-public Cmd_Slot4(id)
-{
-	if (!is_user_alive(id)) return PLUGIN_CONTINUE
-	CycleGrenades(id)
-	return PLUGIN_HANDLED
-}
-
-public Cmd_Slot5(id)
-{
-	if (!is_user_alive(id)) return PLUGIN_CONTINUE
-	if (user_has_weapon(id, CSW_C4))
-		engclient_cmd(id, "weapon_c4")
-	return PLUGIN_HANDLED
-}
-
-public Cmd_LastInv(id)
-{
-	if (!is_user_alive(id)) return PLUGIN_CONTINUE
-	if (g_iLastWeapon[id] && user_has_weapon(id, g_iLastWeapon[id]))
+	if (iKiller && iKiller != iVictim && is_user_connected(iKiller))
 	{
-		new szWpn[24]
-		get_weaponname(g_iLastWeapon[id], szWpn, charsmax(szWpn))
-		engclient_cmd(id, szWpn)
+		if (get_user_team(iKiller) != get_user_team(iVictim))
+			g_iKills[iKiller]++
 	}
-	return PLUGIN_HANDLED
-}
 
-public Cmd_InvNext(id)
-{
-	if (!is_user_alive(id)) return PLUGIN_CONTINUE
-	CycleAllWeapons(id, 1)
-	return PLUGIN_HANDLED
-}
-
-public Cmd_InvPrev(id)
-{
-	if (!is_user_alive(id)) return PLUGIN_CONTINUE
-	CycleAllWeapons(id, -1)
-	return PLUGIN_HANDLED
-}
-
-SwitchFromList(id, const szList[][], iSize)
-{
-	new iWpnId, szWpn[24]
-	for (new i = 0; i < iSize; i++)
+	// Award an Assist to any teammate who dealt >= 40 damage to the victim (excluding the killer)
+	if (iVictim && is_user_connected(iVictim))
 	{
-		copy(szWpn, charsmax(szWpn), szList[i])
-		iWpnId = get_weaponid(szWpn)
-		if (iWpnId && user_has_weapon(id, iWpnId))
+		new iVictimTeam = get_user_team(iVictim)
+		for (new i = 1; i <= 32; i++)
 		{
-			engclient_cmd(id, szWpn)
-			return
+			if (i != iKiller && i != iVictim && is_user_connected(i) && get_user_team(i) != iVictimTeam)
+			{
+				if (g_fDamageDealt[i][iVictim] >= 40.0)
+					g_iAssists[i]++
+			}
+			g_fDamageDealt[i][iVictim] = 0.0
 		}
 	}
 }
 
-CycleGrenades(id)
-{
-	new iCur = get_user_weapon(id)
-	new iStart = 0
-	for (new i = 0; i < sizeof(g_szSlot4Weapons); i++)
-	{
-		if (get_weaponid(g_szSlot4Weapons[i]) == iCur)
-		{
-			iStart = i + 1
-			break
-		}
-	}
-
-	for (new i = 0; i < sizeof(g_szSlot4Weapons); i++)
-	{
-		new idx = (iStart + i) % sizeof(g_szSlot4Weapons)
-		new iWpnId = get_weaponid(g_szSlot4Weapons[idx])
-		if (iWpnId && user_has_weapon(id, iWpnId))
-		{
-			engclient_cmd(id, g_szSlot4Weapons[idx])
-			return
-		}
-	}
-}
-
-CycleAllWeapons(id, iDir)
-{
-	new iWeapons[32], iNum
-	get_user_weapons(id, iWeapons, iNum)
-	if (iNum <= 1) return
-
-	new iCur = get_user_weapon(id)
-	new iCurIdx = 0
-	for (new i = 0; i < iNum; i++)
-	{
-		if (iWeapons[i] == iCur)
-		{
-			iCurIdx = i
-			break
-		}
-	}
-
-	new iNextIdx = (iCurIdx + iDir + iNum) % iNum
-	new szWpn[24]
-	get_weaponname(iWeapons[iNextIdx], szWpn, charsmax(szWpn))
-	engclient_cmd(id, szWpn)
-}
-
-// --- Custom HUD Rendering ---
 public Task_DrawHud()
 {
-	new players[32], num, id, iHp, iWeapon, iClip, iBpAmmo
+	new szDate[16], szTime[16]
+	get_time("%Y.%m.%d", szDate, charsmax(szDate))
+	get_time("%H:%M:%S", szTime, charsmax(szTime))
+
+	new players[32], num, id
 	get_players(players, num, "ch")
 
 	for (new i = 0; i < num; i++)
 	{
 		id = players[i]
-		if (!is_user_alive(id))
-			continue
 
-		iHp = get_user_health(id)
-		iWeapon = get_user_weapon(id, iClip, iBpAmmo)
+		// 1. Top-Center: Date -> PASTEL BLUE
+		set_hudmessage(145, 195, 255, -1.0, 0.02, 0, 0.0, 1.2, 0.0, 0.0, -1)
+		ShowSyncHudMsg(id, g_hSyncDate, "%s", szDate)
 
-		// Channel 1: Custom Center Crosshair (Bright Green)
-		set_hudmessage(50, 255, 80, -1.0, -1.0, 0, 0.0, 0.4, 0.0, 0.0, -1)
-		ShowSyncHudMsg(id, g_hSyncCrosshair, "+")
+		// 2. Top-Center (Line 2): Time -> PASTEL YELLOW
+		set_hudmessage(255, 240, 150, -1.0, 0.055, 0, 0.0, 1.2, 0.0, 0.0, -1)
+		ShowSyncHudMsg(id, g_hSyncTime, "%s", szTime)
 
-		// Channel 2: Health -> RED (Bottom-Left, upper line)
-		set_hudmessage(255, 45, 45, 0.03, 0.85, 0, 0.0, 0.4, 0.0, 0.0, -1)
-		ShowSyncHudMsg(id, g_hSyncHp, "HP: %d", iHp)
+		// 3. Bottom-Left (Above HP/Armor): StatTrak -> PASTEL PURPLE
+		set_hudmessage(205, 165, 255, 0.02, 0.84, 0, 0.0, 1.2, 0.0, 0.0, -1)
+		ShowSyncHudMsg(id, g_hSyncStatTrak, "StatTrak: %d", g_iKills[id])
 
-		// Channel 3: Armor -> BLUE (Bottom-Left, lower line)
-		set_hudmessage(40, 150, 255, 0.03, 0.89, 0, 0.0, 0.4, 0.0, 0.0, -1)
-		ShowSyncHudMsg(id, g_hSyncArmor, "AP: %d", g_iArmor[id])
-
-		// Channel 4: Ammo + StatTrak -> PURPLE (Bottom-Right)
-		set_hudmessage(185, 70, 255, 0.80, 0.85, 0, 0.0, 0.4, 0.0, 0.0, -1)
-		if (iWeapon == CSW_KNIFE || iWeapon == CSW_C4 || iWeapon == CSW_HEGRENADE || iWeapon == CSW_FLASHBANG || iWeapon == CSW_SMOKEGRENADE || iClip < 0)
-			ShowSyncHudMsg(id, g_hSyncRight, "AMMO: -- / --^nStatTrak: %d", g_iKills[id])
+		// 4. Bottom-Right (Above Ammo/Money): K/D/A -> PASTEL ORANGE (or PASTEL RED if negative K/D)
+		if (g_iDeaths[id] > g_iKills[id])
+			set_hudmessage(255, 135, 145, 0.80, 0.81, 0, 0.0, 1.2, 0.0, 0.0, -1)
 		else
-			ShowSyncHudMsg(id, g_hSyncRight, "AMMO: %d / %d^nStatTrak: %d", iClip, iBpAmmo, g_iKills[id])
+			set_hudmessage(255, 190, 130, 0.80, 0.81, 0, 0.0, 1.2, 0.0, 0.0, -1)
+
+		ShowSyncHudMsg(id, g_hSyncKDA, "K: %d  D: %d  A: %d", g_iKills[id], g_iDeaths[id], g_iAssists[id])
 	}
 }
