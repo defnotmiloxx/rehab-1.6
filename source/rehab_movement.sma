@@ -161,19 +161,37 @@ public client_PreThink(id)
 			if (iEnt == 0)
 			{
 				iEnt = create_entity("info_target");
-				if (iEnt > 0)
+			if (iEnt > 0)
+			{
+				entity_set_int(id, EV_INT_sequence, 3);
+				entity_set_int(id, EV_INT_gaitsequence, 1);
+				entity_set_float(id, EV_FL_frame, 1.0);
+				entity_set_float(id, EV_FL_framerate, 1.0);
+
+				new Float:fFallSpeed = -floatabs(get_pcvar_float(g_pParaSpeed));
+				if (fFallSpeed > fVel[2])
+					fVel[2] = fFallSpeed;
+
+				entity_set_vector(id, EV_VEC_velocity, fVel);
+
+				if (entity_get_int(iEnt, EV_INT_sequence) == 0)
 				{
-					g_iParaEnt[id] = iEnt;
-					entity_set_string(iEnt, EV_SZ_classname, "parachute");
-					entity_set_edict(iEnt, EV_ENT_aiment, id);
-					entity_set_edict(iEnt, EV_ENT_owner, id);
-					entity_set_int(iEnt, EV_INT_movetype, MOVETYPE_FOLLOW);
-					entity_set_model(iEnt, "models/parachute.mdl");
-					entity_set_int(iEnt, EV_INT_sequence, 0);
-					entity_set_int(iEnt, EV_INT_gaitsequence, 1);
-					entity_set_float(iEnt, EV_FL_frame, 0.0);
-					entity_set_float(iEnt, EV_FL_fuser1, 0.0);
+					new Float:fFrame = entity_get_float(iEnt, EV_FL_fuser1) + 1.0;
+					entity_set_float(iEnt, EV_FL_fuser1, fFrame);
+					entity_set_float(iEnt, EV_FL_frame, fFrame);
+
+					if (fFrame > 100.0)
+					{
+						entity_set_float(iEnt, EV_FL_animtime, 0.0);
+						entity_set_float(iEnt, EV_FL_framerate, 0.4);
+						entity_set_int(iEnt, EV_INT_sequence, 1);
+						entity_set_int(iEnt, EV_INT_gaitsequence, 1);
+						entity_set_float(iEnt, EV_FL_frame, 0.0);
+						entity_set_float(iEnt, EV_FL_fuser1, 0.0);
+					}
 				}
+			}
+
 			}
 
 			if (iEnt > 0)
