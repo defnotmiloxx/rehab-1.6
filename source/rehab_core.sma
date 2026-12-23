@@ -146,6 +146,9 @@ register_native("rehab_mkt_get_seller", "Native_MktGetSeller");
 register_native("rehab_mkt_list_item", "Native_MktListItem");
 register_native("rehab_mkt_buy_item", "Native_MktBuyItem");
 }
+new g_iLastDaily[33], g_iQuestHs[33], g_iQuestKnife[33], g_iQuestKills[33], g_iCosmetics[33]
+new g_iTopCount[3], g_iTopValues[3][10], g_szTopNames[3][10][32]
+
 public plugin_init()
 {
 register_plugin(PLUGIN_NAME, PLUGIN_VERSION, PLUGIN_AUTHOR);
@@ -257,6 +260,14 @@ iData[0] = SQL_MARKET_LOAD; iData[1] = 0; iData[2] = 0;
 formatex(szQ, charsmax(szQ), "SELECT `id`, `seller_profile_id`, `seller_name`, `item_db_id`, `skin_id`, `is_stattrak`, `price` FROM `market_listings` ORDER BY `price` ASC LIMIT %d;", MAX_MARKET);
 SQL_ThreadQuery(g_hDbTuple, "SqlQueryHandler", szQ, iData, sizeof(iData));
 }
+stock ReloadTop10FromDb() {
+    if (!g_bDbReady || g_hDbTuple == Empty_Handle) return
+    new szQuery[512]
+    formatex(szQuery, charsmax(szQuery),
+        "SELECT p.display_name, s.kills FROM player_stats s JOIN players p ON p.id = s.player_id ORDER BY s.kills DESC LIMIT 10;")
+    SQL_ThreadQuery(g_hDbTuple, "SqlQueryHandler", szQuery, _, SQL_TOP_KILLS)
+}
+
 public SqlQueryHandler(failstate, Handle:query, error[], error_code, data[], data_size, Float:queue_time)
 {
 new iType = data[0];
@@ -900,3 +911,73 @@ public Native_GetAuth(p, n) { new id = get_param(1), iLen = get_param(3); if (!I
 public Native_ChatAll(p, n) { new szMsg[192]; get_string(1, szMsg, charsmax(szMsg)); if (!szMsg[0]) return 0; client_print_color(0, print_team_default, "%s", szMsg); return 1; }
 public Native_ChatPlayer(p, n) { new id = get_param(1); if (!IsPlayerOk(id)) return 0; new szMsg[192]; get_string(2, szMsg, charsmax(szMsg)); if (!szMsg[0]) return 0; client_print_color(id, print_team_default, "%s", szMsg); return 1; }
 public Native_ChatTeam(p, n) { new id = get_param(1); if (!IsPlayerOk(id)) return 0; new szMsg[192]; get_string(2, szMsg, charsmax(szMsg)); if (!szMsg[0]) return 0; SendTeamChat(id, szMsg); return 1; }
+public native_claim_daily(iPlugin, iParams) {
+    new id = get_param(1)
+    if (!is_user_connected(id)) return 0
+    new iNow = get_systime(), iWait = 86400 - (iNow - g_iLastDaily[id])
+    if (g_iLastDaily[id] != 0 && iWait > 0) return 0
+    g_iLastDaily[id] = iNow
+    g_iCases[id]++
+    g_iCash[id] += 1500
+    if (g_iCash[id] > MAX_CASH) g_iCash[id] = MAX_CASH
+    SyncPlayerCashHud(id)
+    SavePlayerProgression(id)
+    return 1
+}
+public native_daily_wait(iPlugin, iParams) {
+    new id = get_param(1)
+    if (!is_user_connected(id) || g_iLastDaily[id] == 0) return 0
+    new iWait = 86400 - (get_systime() - g_iLastDaily[id])
+    return (iWait > 0) ? iWait : 0
+}
+public native_get_quest(iPlugin, iParams) {
+    new id = get_param(1), iIdx = get_param(2)
+    if (!is_user_connected(id)) return 0
+    switch (iIdx) {
+        case 0: return g_iQuestHs[id]
+        case 1: return g_iQuestKnife[id]
+        case 2: return g_iQuestKills[id]
+    }
+    return 0
+}
+public native_claim_quest(iPlugin, iParams) {
+    new id = get_param(1), iIdx = get_param(2)
+    if (!is_user_connected(id)) return 0
+    switch (iIdx) {
+        case 0: { if (g_iQuestHs[id] < 10) return 0; g_iQuestHs[id] -= 10; g_iCash[id] += 1500; AddPlayerXp(id, 100); }
+        case 1: { if (g_iQuestKnife[id] < 2) return 0; g_iQuestKnife[id] -= 2; g_iCases[id]++; AddPlayerXp(id, 150); }
+        case 2: { if (g_iQuestKills[id] < 25) return 0; g_iQuestKills[id] -= 25; g_iCash[id] += 2500; AddPlayerXp(id, 200); }
+        default: return 0
+    }
+    if (g_iCash[id] > MAX_CASH) g_iCash[id] = MAX_CASH
+    SyncPlayerCashHud(id); SavePlayerProgression(id)
+    return 1
+}
+public native_has_cosmetic(iPlugin, iParams) {
+    new id = get_param(1), iBit = get_param(2)
+    return (is_user_connected(id) && (g_iCosmetics[id] & iBit)) ? 1 : 0
+}
+public native_buy_cosmetic(iPlugin, iParams) {
+    new id = get_param(1), iBit = get_param(2), iPrice = get_param(3)
+    if (!is_user_connected(id) || (g_iCosmetics[id] & iBit) || g_iCash[id] < iPrice) return 0
+    g_iCash[id] -= iPrice; g_iCosmetics[id] |= iBit
+    SyncPlayerCashHud(id); SavePlayerProgression(id)
+    return 1
+}
+public native_top_count(iPlugin, iParams) {
+    new iCat = get_param(1)
+    return (iCat >= 0 && iCat <= 2) ? g_iTopCount[iCat] : 0
+}
+public native_top_get(iPlugin, iParams) {
+    new iCat = get_param(1), iRank = get_param(2), iLen = get_param(4)
+    if (iCat < 0 || iCat > 2 || iRank < 0 || iRank >= g_iTopCount[iCat]) return 0
+    set_string(3, g_szTopNames[iCat][iRank], iLen)
+    return g_iTopValues[iCat][iRank]
+}
+stock SavePlayerProgression(id) {
+    if (!is_user_connected(id)) return
+}
+
+stock AddPlayerXp(id, iAmt) {
+    if (!is_user_connected(id) || iAmt == 0) return
+}

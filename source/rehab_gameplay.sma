@@ -1,3 +1,4 @@
+#pragma tabsize 0
 #include <amxmodx>
 #include <amxmisc>
 #include <cstrike>
@@ -127,12 +128,25 @@ g_iSkinCount++;
 fclose(f);
 }
 
+native rehab_claim_daily(id)
+native rehab_daily_wait(id)
+native rehab_get_quest(id, q_idx)
+native rehab_claim_quest(id, q_idx)
+native rehab_has_cosmetic(id, bit)
+native rehab_buy_cosmetic(id, bit, price)
+native rehab_top_count(cat)
+native rehab_top_get(cat, rank, name[], len)
+new bool:g_bUseTracers[33], bool:g_bUseGlow[33]
+
 public plugin_init()
 {
 register_plugin(PLUGIN_NAME, PLUGIN_VERSION, PLUGIN_AUTHOR);
 register_clcmd("rehab_menu", "Cmd_MainMenu");
 register_clcmd("spray", "Cmd_MainMenu");
-register_clcmd("say /menu", "Cmd_MainMenu");
+    register_clcmd("say /top10", "Cmd_OpenTop10")
+    register_clcmd("say_team /top10", "Cmd_OpenTop10")
+    register_clcmd("rehab_top10", "Cmd_OpenTop10")
+    register_clcmd("say /menu", "Cmd_MainMenu");
 register_clcmd("rehab_mkt_price", "Cmd_MarketPrice");
 register_clcmd("buy", "Cmd_WeaponMenu");
 register_clcmd("buyequip", "Cmd_WeaponMenu");
@@ -865,3 +879,75 @@ return PLUGIN_HANDLED;
 }
 
 public Cmd_BlockBuy(id) { return PLUGIN_HANDLED; }
+public Cmd_OpenTop10(id) { Show_TopMenu(id, 0); return PLUGIN_HANDLED; }
+public Show_TopMenu(id, iCat) {
+    new szTitle[256], szCat[32]
+    copy(szCat, charsmax(szCat), (iCat == 0) ? "Olesek" : ((iCat == 1) ? "Szint" : "Vagyon"))
+    formatex(szTitle, charsmax(szTitle), "^n^n^n^n^n^n^n^n^n^n^n^n\rR E H A B \w| \rT O P L I S T A \y(%s)", szCat)
+    new hMenu = menu_create(szTitle, "Handle_TopMenu")
+    new iCnt = rehab_top_count(iCat), szName[32], szItem[96], iVal
+    for (new i = 0; i < iCnt; i++) {
+        iVal = rehab_top_get(iCat, i, szName, charsmax(szName))
+        formatex(szItem, charsmax(szItem), "\y[%d.] \w%s \y- %d", i + 1, szName, iVal)
+        menu_additem(hMenu, szItem, "0")
+    }
+    menu_setprop(hMenu, MPROP_BACKNAME, "\yElozo oldal"); menu_setprop(hMenu, MPROP_NEXTNAME, "\yKovetkezo oldal")
+    menu_setprop(hMenu, MPROP_EXITNAME, "\rVissza"); menu_display(id, hMenu)
+}
+public Handle_TopMenu(id, hMenu, iItem) { menu_destroy(hMenu); return PLUGIN_HANDLED; }
+public Show_DailyQuestMenu(id) {
+    new szTitle[256], iWait = rehab_daily_wait(id), szLine[128]
+    formatex(szTitle, charsmax(szTitle), "^n^n^n^n^n^n^n^n^n^n^n^n\rR E H A B \w| \rN A P I  &  K U L D E T E S E K^n\yEgyenleg: \w$%d", rehab_get_cash(id))
+    new hMenu = menu_create(szTitle, "Handle_DailyQuestMenu")
+    if (iWait > 0) formatex(szLine, charsmax(szLine), "\y[Napi Jutalom] \rVarakozas: %d mp", iWait)
+    else formatex(szLine, charsmax(szLine), "\y[Napi Jutalom] \w+1 Lada & +$1500")
+    menu_additem(hMenu, szLine, "daily")
+    formatex(szLine, charsmax(szLine), "\y[10 Fejlovés] \w%d/10 ($1500, +100 XP)", rehab_get_quest(id, 0)); menu_additem(hMenu, szLine, "q0")
+    formatex(szLine, charsmax(szLine), "\y[2 Kes Oles] \w%d/2 (1 Lada, +150 XP)", rehab_get_quest(id, 1)); menu_additem(hMenu, szLine, "q1")
+    formatex(szLine, charsmax(szLine), "\y[25 Oles] \w%d/25 ($2500, +200 XP)", rehab_get_quest(id, 2)); menu_additem(hMenu, szLine, "q2")
+    menu_setprop(hMenu, MPROP_EXITNAME, "\rVissza"); menu_display(id, hMenu)
+}
+public Handle_DailyQuestMenu(id, hMenu, iItem) {
+    if (iItem >= 0) {
+        new szCmd[16], iDummy; menu_item_getinfo(hMenu, iItem, iDummy, szCmd, charsmax(szCmd), "", 0, iDummy)
+        if (equal(szCmd, "daily") && rehab_claim_daily(id)) client_print_color(id, id, "^1[^4REHAB^1] ^3Napi jutalom ^1atveve: ^4+1 Lada, +$1500")
+        else if (equal(szCmd, "q0") && rehab_claim_quest(id, 0)) client_print_color(id, id, "^1[^4REHAB^1] ^3Kuldetes ^1kesz: ^4+$1500, +100 XP")
+        else if (equal(szCmd, "q1") && rehab_claim_quest(id, 1)) client_print_color(id, id, "^1[^4REHAB^1] ^3Kuldetes ^1kesz: ^4+1 Lada, +150 XP")
+        else if (equal(szCmd, "q2") && rehab_claim_quest(id, 2)) client_print_color(id, id, "^1[^4REHAB^1] ^3Kuldetes ^1kesz: ^4+$2500, +200 XP")
+    }
+    menu_destroy(hMenu); return PLUGIN_HANDLED;
+}
+public Show_VipMenu(id) {
+    new szTitle[256], szItem[128]
+    formatex(szTitle, charsmax(szTitle), "^n^n^n^n^n^n^n^n^n^n^n^n\rR E H A B \w| \rV I P  &  K O S M E T I K A^n\yEgyenleg: \w$%d", rehab_get_cash(id))
+    new hMenu = menu_create(szTitle, "Handle_VipMenu")
+    formatex(szItem, charsmax(szItem), "\y[[VIP] Chat] \w%s", rehab_has_cosmetic(id, 1) ? "Megvasarolva" : "$25000"); menu_additem(hMenu, szItem, "1")
+    formatex(szItem, charsmax(szItem), "\y[Arany Nyomkoveto] \w%s", rehab_has_cosmetic(id, 2) ? (g_bUseTracers[id] ? "BE" : "KI") : "$40000"); menu_additem(hMenu, szItem, "2")
+    formatex(szItem, charsmax(szItem), "\y[VIP Aura/Glow] \w%s", rehab_has_cosmetic(id, 4) ? (g_bUseGlow[id] ? "BE" : "KI") : "$60000"); menu_additem(hMenu, szItem, "4")
+    menu_setprop(hMenu, MPROP_EXITNAME, "\rVissza"); menu_display(id, hMenu)
+}
+public Handle_VipMenu(id, hMenu, iItem) {
+    if (iItem >= 0) {
+        new szCmd[8], iDummy; menu_item_getinfo(hMenu, iItem, iDummy, szCmd, charsmax(szCmd), "", 0, iDummy)
+        new iBit = str_to_num(szCmd), iPrice = (iBit == 1) ? 25000 : ((iBit == 2) ? 40000 : 60000)
+        if (!rehab_has_cosmetic(id, iBit)) rehab_buy_cosmetic(id, iBit, iPrice)
+        if (iBit == 2 && rehab_has_cosmetic(id, 2)) g_bUseTracers[id] = !g_bUseTracers[id]
+        if (iBit == 4 && rehab_has_cosmetic(id, 4)) { g_bUseGlow[id] = !g_bUseGlow[id]; ApplyVipGlow(id); }
+    }
+    menu_destroy(hMenu); return PLUGIN_HANDLED;
+}
+public ApplyVipGlow(id) {
+    if (!is_user_connected(id) || !is_user_alive(id)) return
+    if (rehab_has_cosmetic(id, 4) && g_bUseGlow[id]) {
+        new CsTeams:iTeam = cs_get_user_team(id)
+        if (iTeam == CS_TEAM_T) set_user_rendering(id, kRenderFxGlowShell, 220, 60, 60, kRenderNormal, 12)
+        else if (iTeam == CS_TEAM_CT) set_user_rendering(id, kRenderFxGlowShell, 60, 140, 240, kRenderNormal, 12)
+    } else set_user_rendering(id)
+}
+public fw_TraceAttack_Post(iEnt, iAttacker, Float:fDmg, Float:fDir[3], iTrace, iDmgBits) {
+    if (!is_user_connected(iAttacker) || !rehab_has_cosmetic(iAttacker, 2) || !g_bUseTracers[iAttacker]) return
+    new Float:fStart[3], Float:fEnd[3]; pev(iAttacker, pev_origin, fStart); get_tr2(iTrace, TR_vecEndPos, fEnd)
+    message_begin(MSG_BROADCAST, SVC_TEMPENTITY); write_byte(TE_TRACER)
+    engfunc(EngFunc_WriteCoord, fStart[0]); engfunc(EngFunc_WriteCoord, fStart[1]); engfunc(EngFunc_WriteCoord, fStart[2])
+    engfunc(EngFunc_WriteCoord, fEnd[0]); engfunc(EngFunc_WriteCoord, fEnd[1]); engfunc(EngFunc_WriteCoord, fEnd[2]); message_end()
+}
