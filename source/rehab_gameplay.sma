@@ -457,7 +457,7 @@ public Cmd_WeaponMenu(id)
 
 ShowMainMenu(id)
 {
-	new menu = menu_create("^n^n^n^n^n^n\rR E H A B \w| \r M E N U", "MainMenu_Handler");
+	new menu = menu_create("^n^n^n^n^n^n^n^n^n^n^n^n\rR E H A B \w| \r M E N U", "MainMenu_Handler");
 
 	menu_additem(menu, "\y[Fegyvervalaszto]", "weapons");
 	menu_additem(menu, fmt("\y[Ladanyitas] \w(%d db)", rehab_get_cases(id)), "case");
@@ -502,7 +502,7 @@ public MainMenu_Handler(id, menu, item)
 
 ShowInventorySlotsMenu(id)
 {
-	new menu = menu_create("^n^n^n^n^n^n\rR E H A B \w| \r R A K T A R", "InvSlots_Handler");
+	new menu = menu_create("^n^n^n^n^n^n^n^n^n^n^n^n\rR E H A B \w| \r R A K T A R", "InvSlots_Handler");
 	new szItem[64], szInfo[4];
 
 	for (new i = 0; i != MAX_SLOTS; i++)
@@ -551,7 +551,7 @@ public InvSlots_Handler(id, menu, item)
 
 ShowSlotSkinsMenu(id, iSlot)
 {
-	new menu = menu_create("^n^n^n^n^n^n\rR E H A B \w| \r S K I N E K", "SlotSkins_Handler");
+	new menu = menu_create("^n^n^n^n^n^n^n^n^n^n^n^n\rR E H A B \w| \r S K I N E K", "SlotSkins_Handler");
 	new iEq = rehab_get_equipped_skin(id, iSlot);
 
 	menu_additem(menu, iEq == -1 ? "\yAlapertelmezett \r[Felszerelve]" : "\wAlapertelmezett", "-1");
@@ -641,7 +641,7 @@ ShowProfileMenu(id)
 	new iLv = rehab_get_level(id);
 	new iXp = rehab_get_xp(id);
 
-	new menu = menu_create("^n^n^n^n^n^n\rR E H A B \w| \r I N F O", "SubMenuBack_Handler");
+	new menu = menu_create("^n^n^n^n^n^n^n^n^n^n^n^n\rR E H A B \w| \r I N F O", "SubMenuBack_Handler");
 
 	formatex(szLine, charsmax(szLine), "\wNev: \y%s", szName[0] ? szName : "Ismeretlen");
 	menu_additem(menu, szLine, "back");
@@ -668,7 +668,7 @@ ShowStatsMenu(id)
 	new Float:fKD = iDeaths > 0 ? float(iKills) / float(iDeaths) : float(iKills);
 
 	new szLine[96];
-	new menu = menu_create("^n^n^n^n^n^n\rR E H A B \w| \r S T A T", "SubMenuBack_Handler");
+	new menu = menu_create("^n^n^n^n^n^n^n^n^n^n^n^n\rR E H A B \w| \r S T A T", "SubMenuBack_Handler");
 
 	formatex(szLine, charsmax(szLine), "\wOlesek: \y%d", iKills);
 	menu_additem(menu, szLine, "back");
@@ -697,7 +697,7 @@ public SubMenuBack_Handler(id, menu, item)
 
 ShowSettingsMenu(id)
 {
-	new menu = menu_create("^n^n^n^n^n^n\rR E H A B \w| \r B E A L L I T A S", "Settings_Handler");
+	new menu = menu_create("^n^n^n^n^n^n^n^n^n^n^n^n\rR E H A B \w| \r B E A L L I T A S", "Settings_Handler");
 
 	menu_additem(menu, fmt("\wEgyedi HUD: %s", rehab_hud_get_main(id) ? "\y[BE]" : "\r[KI]"), "hud");
 	menu_additem(menu, fmt("\wSebzes kijelzo: %s", rehab_hud_get_dmg(id) ? "\y[BE]" : "\r[KI]"), "dmg");
@@ -739,7 +739,7 @@ public Settings_Handler(id, menu, item)
 
 ShowWeaponMenu(id)
 {
-	new menu = menu_create("^n^n^n^n^n^n\rR E H A B \w| \r F E G Y V E R", "WeaponMenu_Handler");
+	new menu = menu_create("^n^n^n^n^n^n^n^n^n^n^n^n\rR E H A B \w| \r F E G Y V E R", "WeaponMenu_Handler");
 
 	menu_additem(menu, "\w Elsodleges Fegyver", "primary");
 	menu_additem(menu, "\w Masodlagos Fegyver", "secondary");
