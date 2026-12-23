@@ -2,8 +2,12 @@
 #include <amxmisc>
 #include <engine>
 
+native rehab_get_xp(id);
+native rehab_get_level(id);
+native rehab_get_cases(id);
+
 #define PLUGIN_NAME    "REHAB Unified HUD Manager"
-#define PLUGIN_VERSION "1.0.0"
+#define PLUGIN_VERSION "2.0.0"
 #define PLUGIN_AUTHOR  "REHAB Development"
 
 #define MAX_ROT_MSGS   64
@@ -22,7 +26,6 @@ enum _:RotHudEntry
 	Rot_Text[MAX_ROT_LEN]
 }
 
-// Player HUD Toggles & K/D/A Stats
 new bool:g_bShowMainHud[33];
 new bool:g_bShowDmgHud[33];
 new g_iKills[33];
@@ -30,17 +33,15 @@ new g_iDeaths[33];
 new g_iAssists[33];
 new Float:g_fDamageDealt[33][33];
 
-// Rotating Announcements
 new Array:g_aRotMsgs;
 new g_iRotIndex = 0;
 
-// Cvars & Sync Objects
 new g_pDmgWalls, g_pDmgSpec, g_pDmgHs;
 new g_pRotInterval, g_pRotHold, g_pRotRandom;
 new g_hDmgSync, g_hRotSync;
 
 // ==========================================
-// NATIVES (Controlled by REHAB Settings Menu)
+// NATIVES
 // ==========================================
 
 public plugin_natives()
@@ -199,7 +200,7 @@ public Event_DeathMsg()
 }
 
 // ==========================================
-// MAIN DHUD OVERLAY (Date, Time, KDA, StatTrak)
+// MAIN DHUD OVERLAY (Date, Time, KDA, Level/XP/Cases, StatTrak)
 // ==========================================
 
 public Task_DrawMainHud()
@@ -227,7 +228,12 @@ public Task_DrawMainHud()
 			set_dhudmessage(255, 95, 105, 0.02, 0.24, 0, 0.0, 1.1, 0.0, 0.0);
 		else
 			set_dhudmessage(85, 175, 255, 0.02, 0.24, 0, 0.0, 1.1, 0.0, 0.0);
-		show_dhudmessage(id, "Oles: %d^nHalal: %d^nAssziszt: %d", g_iKills[id], g_iDeaths[id], g_iAssists[id]);
+
+		new iLv = rehab_get_level(id);
+		new iXp = rehab_get_xp(id);
+		new iCases = rehab_get_cases(id);
+		show_dhudmessage(id, "Oles: %d^nHalal: %d^nAssziszt: %d^nSzint: %d (%d/%d XP)^nLadak: %d",
+			g_iKills[id], g_iDeaths[id], g_iAssists[id], iLv, iXp, iLv * 250, iCases);
 
 		set_dhudmessage(255, 220, 85, 0.90, 0.87, 0, 0.0, 1.1, 0.0, 0.0);
 		show_dhudmessage(id, "StatTrak: %d", g_iKills[id]);

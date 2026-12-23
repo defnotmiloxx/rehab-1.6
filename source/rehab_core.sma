@@ -6,20 +6,22 @@
 #include <sqlx>
 
 #define PLUGIN_NAME    "REHAB Unified Core"
-#define PLUGIN_VERSION "3.0.0"
+#define PLUGIN_VERSION "4.0.0"
 #define PLUGIN_AUTHOR  "REHAB Development"
 
-#define MAX_PLAYERS   32
-#define MAX_SPEC_BOTS 3
-#define MAX_ADS       8
+#define MAX_PLAYERS     32
+#define MAX_SPEC_BOTS   3
+#define MAX_ADS         8
+#define MAX_SKINS       64
+#define MAX_EQUIP_SLOTS 8
 
-#define TASK_SPEC_BOTS 81001
-#define TASK_SPEC_ADS  81002
+#define TASK_SPEC_BOTS  81001
+#define TASK_SPEC_ADS   81002
 
-#define IDENTITY_NONE  0
-#define IDENTITY_STEAM 1
-#define IDENTITY_VALVE 2
-#define IDENTITY_LAN   3
+#define IDENTITY_NONE   0
+#define IDENTITY_STEAM  1
+#define IDENTITY_VALVE  2
+#define IDENTITY_LAN    3
 
 enum
 {
@@ -27,7 +29,8 @@ enum
 	SQL_PROFILE_INSERT,
 	SQL_PROFILE_SELECT,
 	SQL_IDENTITY_LINK,
-	SQL_PLAYTIME_QUERY,
+	SQL_STATS_LOAD,
+	SQL_INVENTORY_LOAD,
 	SQL_IGNORE
 }
 
@@ -41,9 +44,17 @@ new g_szAuth[MAX_PLAYERS + 1][35];
 new bool:g_bConnected[MAX_PLAYERS + 1];
 new bool:g_bAuthorized[MAX_PLAYERS + 1];
 new bool:g_bAlive[MAX_PLAYERS + 1];
-new g_iKills[MAX_PLAYERS + 1];
-new g_iDeaths[MAX_PLAYERS + 1];
-new g_iSuicides[MAX_PLAYERS + 1];
+new g_iDbKills[MAX_PLAYERS + 1];
+new g_iDbDeaths[MAX_PLAYERS + 1];
+new g_iDbSuicides[MAX_PLAYERS + 1];
+new g_iDbPlaytime[MAX_PLAYERS + 1];
+
+// Progression, Cases & Skin Inventory
+new g_iXp[MAX_PLAYERS + 1];
+new g_iLevel[MAX_PLAYERS + 1];
+new g_iCases[MAX_PLAYERS + 1];
+new bool:g_bHasSkin[MAX_PLAYERS + 1][MAX_SKINS];
+new g_iEquippedSkin[MAX_PLAYERS + 1][MAX_EQUIP_SLOTS];
 
 // Identity & Sessions
 new bool:g_bIdReady[MAX_PLAYERS + 1];
@@ -61,7 +72,7 @@ new g_pAdsEnabled, g_pAdInterval, g_pAds[MAX_ADS];
 new g_iLastAd = -1;
 
 // ==========================================
-// NATIVES (Full Backwards Compatibility)
+// NATIVES
 // ==========================================
 
 public plugin_natives()
@@ -88,6 +99,15 @@ public plugin_natives()
 	register_native("server_chat_send_all", "Native_ChatAll");
 	register_native("server_chat_send_player", "Native_ChatPlayer");
 	register_native("server_chat_send_team", "Native_ChatTeam");
+
+	register_native("rehab_get_xp", "Native_GetXp");
+	register_native("rehab_get_level", "Native_GetLevel");
+	register_native("rehab_get_cases", "Native_GetCases");
+	register_native("rehab_add_cases", "Native_AddCases");
+	register_native("rehab_has_skin", "Native_HasSkin");
+	register_native("rehab_unlock_skin", "Native_UnlockSkin");
+	register_native("rehab_get_equipped_skin", "Native_GetEquipped");
+	register_native("rehab_set_equipped_skin", "Native_SetEquipped");
 }
 
 // ==========================================
@@ -105,6 +125,7 @@ public plugin_init()
 	register_concmd("rehab_specbot_reload", "Cmd_SpecReload", ADMIN_RCON);
 	register_concmd("rehab_specbot_status", "Cmd_SpecStatus", ADMIN_RCON);
 	register_concmd("rehab_specbot_ad", "Cmd_SpecAd", ADMIN_RCON);
+	register_concmd("rehab_givecase", "Cmd_GiveCase", ADMIN_RCON);
 
 	g_pBotEnabled  = register_cvar("rehab_specbot_enabled", "1");
 	g_pBotCount    = register_cvar("rehab_specbot_count", "3");
@@ -115,13 +136,13 @@ public plugin_init()
 	g_pAdsEnabled = register_cvar("rehab_specbot_ads", "1");
 	g_pAdInterval = register_cvar("rehab_specbot_ad_interval", "90");
 	g_pAds[0]     = register_cvar("rehab_specbot_ad1", "Csatlakozz: discord.gg/APhAMUhbPB");
-	g_pAds[1]     = register_cvar("rehab_specbot_ad2", "Discord: discord.gg/APhAMUhbPB");
+	g_pAds[1]     = register_cvar("rehab_specbot_ad2", "Nyiss ladakat a /menu vagy B/T menuben!");
 	g_pAds[2]     = register_cvar("rehab_specbot_ad3", ".:[REHAB - DD2]:.");
 	g_pAds[3]     = register_cvar("rehab_specbot_ad4", "Made by miloxx, with <3!");
 	g_pAds[4]     = register_cvar("rehab_specbot_ad5", "Csatlakozz a REHAB Discordhoz: discord.gg/APhAMUhbPB");
 
+	register_event("DeathMsg", "Event_CoreDeathMsg", "a");
 	RegisterHam(Ham_Spawn, "player", "fw_CoreSpawn_Post", 1);
-	RegisterHam(Ham_Killed, "player", "fw_CoreKilled_Post", 1);
 
 	set_task(5.0, "Task_MaintainBots", TASK_SPEC_BOTS, _, _, "b");
 	set_task(floatmax(10.0, get_pcvar_float(g_pAdInterval)), "Task_Advertisement", TASK_SPEC_ADS, _, _, "b");
@@ -187,6 +208,16 @@ DbInitStep()
 				"CREATE TABLE IF NOT EXISTS `player_sessions` (`id` INTEGER PRIMARY KEY AUTOINCREMENT, `player_id` INTEGER NOT NULL, `session_start` INTEGER NOT NULL, `session_end` INTEGER NOT NULL, `duration` INTEGER NOT NULL DEFAULT 0);");
 		}
 		case 4:
+		{
+			formatex(szQuery, charsmax(szQuery),
+				"CREATE TABLE IF NOT EXISTS `player_progression` (`player_id` INTEGER NOT NULL PRIMARY KEY, `xp` INTEGER NOT NULL DEFAULT 0, `level` INTEGER NOT NULL DEFAULT 1, `cases` INTEGER NOT NULL DEFAULT 1);");
+		}
+		case 5:
+		{
+			formatex(szQuery, charsmax(szQuery),
+				"CREATE TABLE IF NOT EXISTS `player_inventory` (`player_id` INTEGER NOT NULL, `skin_id` INTEGER NOT NULL, `equipped_slot` INTEGER NOT NULL DEFAULT -1, PRIMARY KEY (`player_id`, `skin_id`));");
+		}
+		case 6:
 		{
 			formatex(szQuery, charsmax(szQuery),
 				"UPDATE `player_sessions` SET `session_end` = `session_start`, `duration` = 0 WHERE `session_end` = 0;");
@@ -275,17 +306,67 @@ public SqlQueryHandler(failstate, Handle:query, error[], error_code, data[], dat
 		new iNow = get_systime();
 		g_iSessionStart[id] = iNow;
 
-		new szQuery[256], iIgnore[1];
+		new szQuery[320], iIgnore[1];
 		iIgnore[0] = SQL_IGNORE;
 		formatex(szQuery, charsmax(szQuery),
 			"INSERT INTO `player_sessions` (`player_id`, `session_start`, `session_end`, `duration`) VALUES (%d, %d, 0, 0);",
 			g_iProfileId[id], iNow);
 		SQL_ThreadQuery(g_hDbTuple, "SqlQueryHandler", szQuery, iIgnore, sizeof(iIgnore));
+
+		formatex(szQuery, charsmax(szQuery),
+			"INSERT OR IGNORE INTO `player_progression` (`player_id`, `xp`, `level`, `cases`) VALUES (%d, 0, 1, 1);",
+			g_iProfileId[id]);
+		SQL_ThreadQuery(g_hDbTuple, "SqlQueryHandler", szQuery, iIgnore, sizeof(iIgnore));
+
+		new szLoadQuery[768], iLoadData[3];
+		iLoadData[0] = SQL_STATS_LOAD;
+		iLoadData[1] = id;
+		iLoadData[2] = iGen;
+		formatex(szLoadQuery, charsmax(szLoadQuery),
+			"SELECT COALESCE((SELECT `kills` FROM `player_stats` WHERE `player_id` = %d), 0), COALESCE((SELECT `deaths` FROM `player_stats` WHERE `player_id` = %d), 0), COALESCE((SELECT `suicides` FROM `player_stats` WHERE `player_id` = %d), 0), COALESCE((SELECT SUM(`duration`) FROM `player_sessions` WHERE `player_id` = %d), 0), COALESCE((SELECT `xp` FROM `player_progression` WHERE `player_id` = %d), 0), COALESCE((SELECT `level` FROM `player_progression` WHERE `player_id` = %d), 1), COALESCE((SELECT `cases` FROM `player_progression` WHERE `player_id` = %d), 1);",
+			g_iProfileId[id], g_iProfileId[id], g_iProfileId[id], g_iProfileId[id], g_iProfileId[id], g_iProfileId[id], g_iProfileId[id]);
+		SQL_ThreadQuery(g_hDbTuple, "SqlQueryHandler", szLoadQuery, iLoadData, sizeof(iLoadData));
+	}
+	else if (iType == SQL_STATS_LOAD)
+	{
+		if (SQL_NumResults(query) > 0)
+		{
+			g_iDbKills[id]    = SQL_ReadResult(query, 0);
+			g_iDbDeaths[id]   = SQL_ReadResult(query, 1);
+			g_iDbSuicides[id] = SQL_ReadResult(query, 2);
+			g_iDbPlaytime[id] = SQL_ReadResult(query, 3);
+			g_iXp[id]         = SQL_ReadResult(query, 4);
+			g_iLevel[id]      = max(1, SQL_ReadResult(query, 5));
+			g_iCases[id]      = SQL_ReadResult(query, 6);
+		}
+
+		new szInvQuery[256], iInvData[3];
+		iInvData[0] = SQL_INVENTORY_LOAD;
+		iInvData[1] = id;
+		iInvData[2] = iGen;
+		formatex(szInvQuery, charsmax(szInvQuery),
+			"SELECT `skin_id`, `equipped_slot` FROM `player_inventory` WHERE `player_id` = %d;",
+			g_iProfileId[id]);
+		SQL_ThreadQuery(g_hDbTuple, "SqlQueryHandler", szInvQuery, iInvData, sizeof(iInvData));
+	}
+	else if (iType == SQL_INVENTORY_LOAD)
+	{
+		while (SQL_MoreResults(query))
+		{
+			new iSkin = SQL_ReadResult(query, 0);
+			new iSlot = SQL_ReadResult(query, 1);
+			if (iSkin >= 0 && MAX_SKINS > iSkin)
+			{
+				g_bHasSkin[id][iSkin] = true;
+				if (iSlot >= 0 && MAX_EQUIP_SLOTS > iSlot)
+					g_iEquippedSkin[id][iSlot] = iSkin;
+			}
+			SQL_NextRow(query);
+		}
 	}
 }
-
 // ==========================================
-// PLAYER LIFECYCLE, IDENTITY & STATS
+// PLAYER LIFECYCLE, IDENTITY, XP & STATS
 // ==========================================
 
 public client_connect(id)
@@ -301,11 +382,23 @@ public client_connect(id)
 	g_szName[id][0] = EOS;
 	g_szAuth[id][0] = EOS;
 	g_szIdValue[id][0] = EOS;
-	g_iKills[id] = 0;
-	g_iDeaths[id] = 0;
-	g_iSuicides[id] = 0;
+
+	g_iDbKills[id] = 0;
+	g_iDbDeaths[id] = 0;
+	g_iDbSuicides[id] = 0;
+	g_iDbPlaytime[id] = 0;
+
+	g_iXp[id] = 0;
+	g_iLevel[id] = 1;
+	g_iCases[id] = 1;
 	g_iSessionStart[id] = 0;
 	g_iLastSession[id] = 0;
+
+	for (new s = 0; s != MAX_SKINS; s++)
+		g_bHasSkin[id][s] = false;
+
+	for (new slot = 0; slot != MAX_EQUIP_SLOTS; slot++)
+		g_iEquippedSkin[id][slot] = -1;
 }
 
 public client_putinserver(id)
@@ -415,17 +508,24 @@ public fw_CoreSpawn_Post(id)
 		g_bAlive[id] = true;
 }
 
-public fw_CoreKilled_Post(victim, attacker, shouldgib)
+public Event_CoreDeathMsg()
 {
+	new attacker = read_data(1);
+	new victim = read_data(2);
+	new bool:bHeadshot = bool:read_data(3);
+
+	new szWeapon[24];
+	read_data(4, szWeapon, charsmax(szWeapon));
+
 	if (victim == 0 || victim > MAX_PLAYERS || !g_bConnected[victim])
 		return;
 
 	g_bAlive[victim] = false;
-	g_iDeaths[victim]++;
+	g_iDbDeaths[victim]++;
 
 	if (attacker == victim)
 	{
-		g_iSuicides[victim]++;
+		g_iDbSuicides[victim]++;
 		SaveDbStats(victim, 0, 1, 1);
 		return;
 	}
@@ -434,9 +534,59 @@ public fw_CoreKilled_Post(victim, attacker, shouldgib)
 
 	if (attacker > 0 && attacker <= MAX_PLAYERS && g_bConnected[attacker])
 	{
-		g_iKills[attacker]++;
+		g_iDbKills[attacker]++;
 		SaveDbStats(attacker, 1, 0, 0);
+
+		new iXpGain = 15;
+		if (bHeadshot) iXpGain += 10;
+		if (containi(szWeapon, "knife") != -1) iXpGain += 25;
+
+		AwardPlayerXp(attacker, iXpGain);
+
+		if (20 > random(100))
+		{
+			g_iCases[attacker]++;
+			SaveDbProgression(attacker);
+			client_print_color(attacker, print_team_default, "^1[^4REHAB^1] ^3Talaltal egy ^4REHAB Ladat^3! (Osszes: ^4%d^3)", g_iCases[attacker]);
+		}
 	}
+}
+
+AwardPlayerXp(id, iAmount)
+{
+	g_iXp[id] += iAmount;
+	new iNeeded = g_iLevel[id] * 250;
+	new bool:bLeveled = false;
+
+	while (g_iXp[id] >= iNeeded)
+	{
+		g_iXp[id] -= iNeeded;
+		g_iLevel[id]++;
+		g_iCases[id]++;
+		iNeeded = g_iLevel[id] * 250;
+		bLeveled = true;
+	}
+
+	if (bLeveled)
+	{
+		client_print_color(0, id, "^1[^4REHAB^1] ^3%s ^1szintet lepett! Uj szint: ^4Lv.%d ^1(+1 Lada)", g_szName[id], g_iLevel[id]);
+		client_cmd(id, "spk fvox/bell");
+	}
+
+	SaveDbProgression(id);
+}
+
+SaveDbProgression(id)
+{
+	if (!g_bDbReady || !g_bIdReady[id] || g_iProfileId[id] == 0)
+		return;
+
+	new szQuery[384], iIgnore[1];
+	iIgnore[0] = SQL_IGNORE;
+	formatex(szQuery, charsmax(szQuery),
+		"INSERT INTO `player_progression` (`player_id`, `xp`, `level`, `cases`) VALUES (%d, %d, %d, %d) ON CONFLICT(`player_id`) DO UPDATE SET `xp` = %d, `level` = %d, `cases` = %d;",
+		g_iProfileId[id], g_iXp[id], g_iLevel[id], g_iCases[id], g_iXp[id], g_iLevel[id], g_iCases[id]);
+	SQL_ThreadQuery(g_hDbTuple, "SqlQueryHandler", szQuery, iIgnore, sizeof(iIgnore));
 }
 
 SaveDbStats(id, iKills, iDeaths, iSuicides)
@@ -451,6 +601,27 @@ SaveDbStats(id, iKills, iDeaths, iSuicides)
 		g_iProfileId[id], iKills, iDeaths, iSuicides);
 	SQL_ThreadQuery(g_hDbTuple, "SqlQueryHandler", szQuery, iIgnore, sizeof(iIgnore));
 }
+
+public Cmd_GiveCase(id, level, cid)
+{
+	if (!cmd_access(id, level, cid, 3)) return PLUGIN_HANDLED;
+
+	new szTarget[32], szAmt[8];
+	read_argv(1, szTarget, charsmax(szTarget));
+	read_argv(2, szAmt, charsmax(szAmt));
+
+	new iTarget = cmd_target(id, szTarget, 2);
+	if (!iTarget) return PLUGIN_HANDLED;
+
+	new iAdd = max(1, str_to_num(szAmt));
+	g_iCases[iTarget] += iAdd;
+	SaveDbProgression(iTarget);
+
+	client_print_color(iTarget, print_team_default, "^1[^4REHAB^1] ^3Kaptal ^4%d db ladat ^3egy admintol!", iAdd);
+	console_print(id, "[REHAB] %d lada hozzaadva: %s", iAdd, g_szName[iTarget]);
+	return PLUGIN_HANDLED;
+}
+
 // ==========================================
 // CHAT MANAGER
 // ==========================================
@@ -467,7 +638,7 @@ public Cmd_Say(id)
 	if (!szMsg[0]) return PLUGIN_HANDLED;
 	if (szMsg[0] == '/') return PLUGIN_CONTINUE;
 
-	client_print_color(0, id, "^1[^4GLOBALIS^1] ^3%s^1: %s", g_szName[id], szMsg);
+	client_print_color(0, id, "^1[^4Lv.%d^1] ^3%s^1: %s", g_iLevel[id], g_szName[id], szMsg);
 	return PLUGIN_HANDLED;
 }
 
@@ -483,7 +654,7 @@ public Cmd_SayTeam(id)
 	if (!szMsg[0]) return PLUGIN_HANDLED;
 	if (szMsg[0] == '/') return PLUGIN_CONTINUE;
 
-	formatex(szOut, charsmax(szOut), "^1[^4CSAPAT^1] ^3%s^1: %s", g_szName[id], szMsg);
+	formatex(szOut, charsmax(szOut), "^1[^4CSAPAT ^1| ^4Lv.%d^1] ^3%s^1: %s", g_iLevel[id], g_szName[id], szMsg);
 	SendTeamChat(id, szOut);
 	return PLUGIN_HANDLED;
 }
@@ -608,36 +779,10 @@ public Task_Advertisement()
 	client_print_color(0, print_team_default, "^1[^4REHAB^1] ^3%s", szAd);
 }
 
-public Cmd_ServerInfo(id, level, cid)
-{
-	if (!cmd_access(id, level, cid, 1)) return PLUGIN_HANDLED;
-	console_print(id, "REHAB Core v%s | SQLite: %s", PLUGIN_VERSION, g_bDbReady ? "OK" : "INIT");
-	return PLUGIN_HANDLED;
-}
-
-public Cmd_SpecReload(id, level, cid)
-{
-	if (!cmd_access(id, level, cid, 1)) return PLUGIN_HANDLED;
-	for (new i = 0; i != MAX_SPEC_BOTS; i++) RemoveSpecBot(i);
-	set_task(1.0, "Task_MaintainBots", TASK_SPEC_BOTS);
-	return PLUGIN_HANDLED;
-}
-
-public Cmd_SpecStatus(id, level, cid)
-{
-	if (!cmd_access(id, level, cid, 1)) return PLUGIN_HANDLED;
-	for (new i = 0; i != MAX_SPEC_BOTS; i++)
-		console_print(id, "Slot %d: %s", i + 1, FindSpecBot(g_iBotUserIds[i]) > 0 ? "AKTIV" : "URES");
-	return PLUGIN_HANDLED;
-}
-
-public Cmd_SpecAd(id, level, cid)
-{
-	if (!cmd_access(id, level, cid, 1)) return PLUGIN_HANDLED;
-	Task_Advertisement();
-	return PLUGIN_HANDLED;
-}
-
+public Cmd_ServerInfo(id, level, cid) { if (cmd_access(id, level, cid, 1)) console_print(id, "REHAB Core v%s", PLUGIN_VERSION); return PLUGIN_HANDLED; }
+public Cmd_SpecReload(id, level, cid) { if (cmd_access(id, level, cid, 1)) { for (new i = 0; i != MAX_SPEC_BOTS; i++) RemoveSpecBot(i); set_task(1.0, "Task_MaintainBots", TASK_SPEC_BOTS); } return PLUGIN_HANDLED; }
+public Cmd_SpecStatus(id, level, cid) { if (cmd_access(id, level, cid, 1)) for (new i = 0; i != MAX_SPEC_BOTS; i++) console_print(id, "Slot %d: %s", i + 1, FindSpecBot(g_iBotUserIds[i]) > 0 ? "AKTIV" : "URES"); return PLUGIN_HANDLED; }
+public Cmd_SpecAd(id, level, cid)     { if (cmd_access(id, level, cid, 1)) Task_Advertisement(); return PLUGIN_HANDLED; }
 // ==========================================
 // NATIVE HANDLERS
 // ==========================================
@@ -647,34 +792,186 @@ bool:IsPlayerOk(id)
 	return (id > 0 && id <= MAX_PLAYERS && g_bConnected[id]);
 }
 
-public Native_DbReady(plugin_id, params)      { return g_bDbReady; }
-public Native_IdReady(plugin_id, params)      { new id = get_param(1); return IsPlayerOk(id) ? g_bIdReady[id] : 0; }
-public Native_IdProfile(plugin_id, params)    { new id = get_param(1); return (IsPlayerOk(id) && g_bIdReady[id]) ? g_iProfileId[id] : 0; }
-public Native_IdType(plugin_id, params)       { new id = get_param(1); return (IsPlayerOk(id) && g_bIdReady[id]) ? g_iIdType[id] : IDENTITY_NONE; }
-public Native_IsConnected(plugin_id, params)  { return IsPlayerOk(get_param(1)); }
-public Native_IsAuthorized(plugin_id, params) { new id = get_param(1); return IsPlayerOk(id) ? g_bAuthorized[id] : 0; }
-public Native_IsAlive(plugin_id, params)      { new id = get_param(1); return IsPlayerOk(id) ? g_bAlive[id] : 0; }
-public Native_GetTeam(plugin_id, params)      { new id = get_param(1); return IsPlayerOk(id) ? get_user_team(id) : 0; }
-public Native_GetKills(plugin_id, params)     { new id = get_param(1); return IsPlayerOk(id) ? g_iKills[id] : 0; }
-public Native_GetDeaths(plugin_id, params)    { new id = get_param(1); return IsPlayerOk(id) ? g_iDeaths[id] : 0; }
-public Native_GetSuicides(plugin_id, params)  { new id = get_param(1); return IsPlayerOk(id) ? g_iSuicides[id] : 0; }
+public Native_DbReady(plugin_id, params)
+{
+	return g_bDbReady;
+}
+
+public Native_IdReady(plugin_id, params)
+{
+	new id = get_param(1);
+	return IsPlayerOk(id) ? g_bIdReady[id] : 0;
+}
+
+public Native_IdProfile(plugin_id, params)
+{
+	new id = get_param(1);
+	return (IsPlayerOk(id) && g_bIdReady[id]) ? g_iProfileId[id] : 0;
+}
+
+public Native_IdType(plugin_id, params)
+{
+	new id = get_param(1);
+	return (IsPlayerOk(id) && g_bIdReady[id]) ? g_iIdType[id] : IDENTITY_NONE;
+}
+
+public Native_IsConnected(plugin_id, params)
+{
+	return IsPlayerOk(get_param(1));
+}
+
+public Native_IsAuthorized(plugin_id, params)
+{
+	new id = get_param(1);
+	return IsPlayerOk(id) ? g_bAuthorized[id] : 0;
+}
+
+public Native_IsAlive(plugin_id, params)
+{
+	new id = get_param(1);
+	return IsPlayerOk(id) ? g_bAlive[id] : 0;
+}
+
+public Native_GetTeam(plugin_id, params)
+{
+	new id = get_param(1);
+	return IsPlayerOk(id) ? get_user_team(id) : 0;
+}
+
+public Native_GetKills(plugin_id, params)
+{
+	new id = get_param(1);
+	return IsPlayerOk(id) ? g_iDbKills[id] : 0;
+}
+
+public Native_GetDeaths(plugin_id, params)
+{
+	new id = get_param(1);
+	return IsPlayerOk(id) ? g_iDbDeaths[id] : 0;
+}
+
+public Native_GetSuicides(plugin_id, params)
+{
+	new id = get_param(1);
+	return IsPlayerOk(id) ? g_iDbSuicides[id] : 0;
+}
+
 public Native_GetSessionTime(plugin_id, params)
 {
 	new id = get_param(1);
-	if (!IsPlayerOk(id) || g_iSessionStart[id] == 0) return 0;
+	if (!IsPlayerOk(id) || g_iSessionStart[id] == 0)
+		return 0;
 	return max(0, get_systime() - g_iSessionStart[id]);
 }
+
 public Native_GetLastSessionTime(plugin_id, params)
 {
 	new id = get_param(1);
 	return (id > 0 && id <= MAX_PLAYERS) ? g_iLastSession[id] : 0;
 }
-public Native_GetPlaytime(plugin_id, params)  { return 0; }
+
+public Native_GetPlaytime(plugin_id, params)
+{
+	new id = get_param(1);
+	if (!IsPlayerOk(id))
+		return 0;
+	return g_iDbPlaytime[id] + ((g_iSessionStart[id] > 0) ? max(0, get_systime() - g_iSessionStart[id]) : 0);
+}
+
+public Native_GetXp(plugin_id, params)
+{
+	new id = get_param(1);
+	return IsPlayerOk(id) ? g_iXp[id] : 0;
+}
+
+public Native_GetLevel(plugin_id, params)
+{
+	new id = get_param(1);
+	return IsPlayerOk(id) ? g_iLevel[id] : 1;
+}
+
+public Native_GetCases(plugin_id, params)
+{
+	new id = get_param(1);
+	return IsPlayerOk(id) ? g_iCases[id] : 0;
+}
+
+public Native_AddCases(plugin_id, params)
+{
+	new id = get_param(1);
+	if (!IsPlayerOk(id))
+		return 0;
+	g_iCases[id] = max(0, g_iCases[id] + get_param(2));
+	SaveDbProgression(id);
+	return g_iCases[id];
+}
+
+public Native_HasSkin(plugin_id, params)
+{
+	new id = get_param(1), s = get_param(2);
+	return (IsPlayerOk(id) && s >= 0 && MAX_SKINS > s) ? g_bHasSkin[id][s] : 0;
+}
+
+public Native_GetEquipped(plugin_id, params)
+{
+	new id = get_param(1), slot = get_param(2);
+	return (IsPlayerOk(id) && slot >= 0 && MAX_EQUIP_SLOTS > slot) ? g_iEquippedSkin[id][slot] : -1;
+}
+
+public Native_UnlockSkin(plugin_id, params)
+{
+	new id = get_param(1), s = get_param(2);
+	if (!IsPlayerOk(id) || s == -1 || s >= MAX_SKINS)
+		return 0;
+
+	g_bHasSkin[id][s] = true;
+	if (g_bDbReady && g_bIdReady[id] && g_iProfileId[id] > 0)
+	{
+		new szQuery[256], iIgnore[1];
+		iIgnore[0] = SQL_IGNORE;
+		formatex(szQuery, charsmax(szQuery),
+			"INSERT OR IGNORE INTO `player_inventory` (`player_id`, `skin_id`, `equipped_slot`) VALUES (%d, %d, -1);",
+			g_iProfileId[id], s);
+		SQL_ThreadQuery(g_hDbTuple, "SqlQueryHandler", szQuery, iIgnore, sizeof(iIgnore));
+	}
+	return 1;
+}
+
+public Native_SetEquipped(plugin_id, params)
+{
+	new id = get_param(1), slot = get_param(2), s = get_param(3);
+	if (!IsPlayerOk(id) || slot == -1 || slot >= MAX_EQUIP_SLOTS)
+		return 0;
+
+	g_iEquippedSkin[id][slot] = s;
+	if (g_bDbReady && g_bIdReady[id] && g_iProfileId[id] > 0)
+	{
+		new szQuery[256], iIgnore[1];
+		iIgnore[0] = SQL_IGNORE;
+		formatex(szQuery, charsmax(szQuery),
+			"UPDATE `player_inventory` SET `equipped_slot` = -1 WHERE `player_id` = %d AND `equipped_slot` = %d;",
+			g_iProfileId[id], slot);
+		SQL_ThreadQuery(g_hDbTuple, "SqlQueryHandler", szQuery, iIgnore, sizeof(iIgnore));
+
+		if (s >= 0 && MAX_SKINS > s)
+		{
+			formatex(szQuery, charsmax(szQuery),
+				"UPDATE `player_inventory` SET `equipped_slot` = %d WHERE `player_id` = %d AND `skin_id` = %d;",
+				slot, g_iProfileId[id], s);
+			SQL_ThreadQuery(g_hDbTuple, "SqlQueryHandler", szQuery, iIgnore, sizeof(iIgnore));
+		}
+	}
+	return 1;
+}
 
 public Native_IdValue(plugin_id, params)
 {
 	new id = get_param(1), iLen = get_param(3);
-	if (!IsPlayerOk(id) || !g_bIdReady[id]) { set_string(2, "", iLen); return 0; }
+	if (!IsPlayerOk(id) || !g_bIdReady[id])
+	{
+		set_string(2, "", iLen);
+		return 0;
+	}
 	set_string(2, g_szIdValue[id], iLen);
 	return 1;
 }
@@ -682,7 +979,11 @@ public Native_IdValue(plugin_id, params)
 public Native_GetName(plugin_id, params)
 {
 	new id = get_param(1), iLen = get_param(3);
-	if (!IsPlayerOk(id)) { set_string(2, "", iLen); return 0; }
+	if (!IsPlayerOk(id))
+	{
+		set_string(2, "", iLen);
+		return 0;
+	}
 	set_string(2, g_szName[id], iLen);
 	return 1;
 }
@@ -690,7 +991,11 @@ public Native_GetName(plugin_id, params)
 public Native_GetAuth(plugin_id, params)
 {
 	new id = get_param(1), iLen = get_param(3);
-	if (!IsPlayerOk(id) || !g_bAuthorized[id]) { set_string(2, "", iLen); return 0; }
+	if (!IsPlayerOk(id) || !g_bAuthorized[id])
+	{
+		set_string(2, "", iLen);
+		return 0;
+	}
 	set_string(2, g_szAuth[id], iLen);
 	return 1;
 }
@@ -699,7 +1004,8 @@ public Native_ChatAll(plugin_id, params)
 {
 	new szMsg[192];
 	get_string(1, szMsg, charsmax(szMsg));
-	if (!szMsg[0]) return 0;
+	if (!szMsg[0])
+		return 0;
 	client_print_color(0, print_team_default, "%s", szMsg);
 	return 1;
 }
@@ -707,10 +1013,12 @@ public Native_ChatAll(plugin_id, params)
 public Native_ChatPlayer(plugin_id, params)
 {
 	new id = get_param(1);
-	if (!IsPlayerOk(id)) return 0;
+	if (!IsPlayerOk(id))
+		return 0;
 	new szMsg[192];
 	get_string(2, szMsg, charsmax(szMsg));
-	if (!szMsg[0]) return 0;
+	if (!szMsg[0])
+		return 0;
 	client_print_color(id, print_team_default, "%s", szMsg);
 	return 1;
 }
@@ -718,10 +1026,12 @@ public Native_ChatPlayer(plugin_id, params)
 public Native_ChatTeam(plugin_id, params)
 {
 	new id = get_param(1);
-	if (!IsPlayerOk(id)) return 0;
+	if (!IsPlayerOk(id))
+		return 0;
 	new szMsg[192];
 	get_string(2, szMsg, charsmax(szMsg));
-	if (!szMsg[0]) return 0;
+	if (!szMsg[0])
+		return 0;
 	SendTeamChat(id, szMsg);
 	return 1;
 }
