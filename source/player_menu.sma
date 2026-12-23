@@ -1,9 +1,8 @@
-
 #include <amxmodx>
 #include <amxmisc>
 #include <cstrike>
 #include <fun>
-#include <engine>
+#include <fakemeta>
 
 #define PLUGIN_NAME "REHAB Player Menu"
 #define PLUGIN_VERSION "1.3.0"
@@ -78,7 +77,7 @@ public plugin_init()
     register_clcmd("buyequip", "cmd_weapon_menu");
 
     // T button - spray impulse fallback
-    register_impulse(201, "cmd_spray_menu");
+    register_forward(FM_CmdStart, "fw_cmd_start");
 
     // Block ammunition purchases
     register_clcmd("buyammo1", "cmd_block_buy");
@@ -152,14 +151,21 @@ public task_set_binds(taskid)
 // T BUTTON - SPRAY IMPULSE 201
 // ==========================================
 
-public cmd_spray_menu(id, impulse)
+public fw_cmd_start(id, uc_handle, seed)
 {
     if (!is_user_connected(id))
-        return PLUGIN_HANDLED;
+        return FMRES_IGNORED;
 
+    if (get_uc(uc_handle, UC_Impulse) != 201)
+        return FMRES_IGNORED;
+
+    // Prevent the original spray
+    set_uc(uc_handle, UC_Impulse, 0);
+
+    // Open REHAB Player Menu
     show_main_menu(id);
 
-    return PLUGIN_HANDLED;
+    return FMRES_HANDLED;
 }
 
 // ==========================================
