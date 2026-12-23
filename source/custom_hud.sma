@@ -12,7 +12,7 @@ new g_hSyncLeft, g_hSyncTimer, g_hSyncRight
 
 public plugin_init()
 {
-	register_plugin("Custom HUD Simple", "4.0", "Custom")
+	register_plugin("Custom HUD Simple", "4.1", "Custom")
 
 	g_hSyncLeft  = CreateHudSyncObj()
 	g_hSyncTimer = CreateHudSyncObj()
@@ -27,7 +27,7 @@ public plugin_init()
 	register_event("RoundTime", "Event_RoundTime", "bc")
 	register_event("ResetHUD", "Event_ResetHUD", "be")
 
-	set_task(1.0, "Task_DrawHud", .flags = "b")
+	set_task(1.0, "Task_DrawHud", 1001, _, _, "b")
 }
 
 public client_connect(id)
@@ -83,23 +83,26 @@ public Task_DrawHud()
 	new iSecs = iRemaining % 60
 
 	new players[32], num, id, iHp
-	get_players(players, num, "ach")
+	get_players(players, num, "ch")
 
 	for (new i = 0; i < num; i++)
 	{
 		id = players[i]
+		if (!is_user_alive(id))
+			continue
+
 		iHp = get_user_health(id)
 
 		// Bottom-Left: HP & Armor
-		set_hudmessage(0, 220, 255, 0.02, 0.85, 0, 0.1, 1.1, 0.1, 0.1, -1)
+		set_hudmessage(0, 220, 255, 0.03, 0.78, 0, 0.0, 1.2, 0.0, 0.0, 1)
 		ShowSyncHudMsg(id, g_hSyncLeft, "HP: %d  |  AP: %d", iHp, g_iArmor[id])
 
 		// Bottom-Center: Timer
-		set_hudmessage(255, 255, 255, -1.0, 0.85, 0, 0.1, 1.1, 0.1, 0.1, -1)
+		set_hudmessage(255, 255, 255, -1.0, 0.78, 0, 0.0, 1.2, 0.0, 0.0, 2)
 		ShowSyncHudMsg(id, g_hSyncTimer, "%d:%02d", iMins, iSecs)
 
 		// Bottom-Right: StatTrak
-		set_hudmessage(255, 180, 0, 0.82, 0.82, 0, 0.1, 1.1, 0.1, 0.1, -1)
+		set_hudmessage(255, 180, 0, 0.80, 0.78, 0, 0.0, 1.2, 0.0, 0.0, 3)
 		ShowSyncHudMsg(id, g_hSyncRight, "StatTrak: %d", g_iKills[id])
 	}
 }
