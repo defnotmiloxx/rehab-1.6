@@ -12,7 +12,7 @@ new g_hSyncLeft, g_hSyncTimer, g_hSyncRight
 
 public plugin_init()
 {
-	register_plugin("Custom HUD Simple", "4.1", "Custom")
+	register_plugin("Custom HUD Simple", "4.2", "Custom")
 
 	g_hSyncLeft  = CreateHudSyncObj()
 	g_hSyncTimer = CreateHudSyncObj()
@@ -27,7 +27,17 @@ public plugin_init()
 	register_event("RoundTime", "Event_RoundTime", "bc")
 	register_event("ResetHUD", "Event_ResetHUD", "be")
 
+	register_clcmd("say /testhud", "Cmd_TestHud")
+
 	set_task(1.0, "Task_DrawHud", 1001, _, _, "b")
+}
+
+public Cmd_TestHud(id)
+{
+	client_print(id, print_chat, "[HUD DEBUG] Alive: %d | HP: %d | AP: %d | Kills: %d", is_user_alive(id), get_user_health(id), g_iArmor[id], g_iKills[id])
+	set_hudmessage(0, 255, 0, -1.0, 0.40, 0, 0.0, 5.0, 0.0, 0.0, -1)
+	show_hudmessage(id, "TEST HUD CENTER SCREEN - WORKING!")
+	return PLUGIN_HANDLED
 }
 
 public client_connect(id)
@@ -93,16 +103,16 @@ public Task_DrawHud()
 
 		iHp = get_user_health(id)
 
-		// Bottom-Left: HP & Armor
-		set_hudmessage(0, 220, 255, 0.03, 0.78, 0, 0.0, 1.2, 0.0, 0.0, 1)
+		// Bottom-Left: HP & Armor (-1 lets SyncHud manage its own channel)
+		set_hudmessage(0, 220, 255, 0.03, 0.85, 0, 0.0, 1.2, 0.0, 0.0, -1)
 		ShowSyncHudMsg(id, g_hSyncLeft, "HP: %d  |  AP: %d", iHp, g_iArmor[id])
 
 		// Bottom-Center: Timer
-		set_hudmessage(255, 255, 255, -1.0, 0.78, 0, 0.0, 1.2, 0.0, 0.0, 2)
+		set_hudmessage(255, 255, 255, -1.0, 0.85, 0, 0.0, 1.2, 0.0, 0.0, -1)
 		ShowSyncHudMsg(id, g_hSyncTimer, "%d:%02d", iMins, iSecs)
 
 		// Bottom-Right: StatTrak
-		set_hudmessage(255, 180, 0, 0.80, 0.78, 0, 0.0, 1.2, 0.0, 0.0, 3)
+		set_hudmessage(255, 180, 0, 0.80, 0.85, 0, 0.0, 1.2, 0.0, 0.0, -1)
 		ShowSyncHudMsg(id, g_hSyncRight, "StatTrak: %d", g_iKills[id])
 	}
 }
