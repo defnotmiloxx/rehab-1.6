@@ -12,7 +12,7 @@ new g_hSyncLeft, g_hSyncTimer, g_hSyncRight
 
 public plugin_init()
 {
-	register_plugin("Custom HUD Simple", "4.2", "Custom")
+	register_plugin("Custom HUD Simple", "4.3", "Custom")
 
 	g_hSyncLeft  = CreateHudSyncObj()
 	g_hSyncTimer = CreateHudSyncObj()
@@ -20,13 +20,13 @@ public plugin_init()
 
 	g_iMsgHideWeapon = get_user_msgid("HideWeapon")
 	register_message(g_iMsgHideWeapon, "Message_HideWeapon")
-	set_msg_block(get_user_msgid("HintText"), BLOCK_SET)
 
 	register_event("DeathMsg", "Event_DeathMsg", "a")
 	register_event("Battery", "Event_Battery", "be")
 	register_event("RoundTime", "Event_RoundTime", "bc")
 	register_event("ResetHUD", "Event_ResetHUD", "be")
 
+	register_clcmd("testhud", "Cmd_TestHud")
 	register_clcmd("say /testhud", "Cmd_TestHud")
 
 	set_task(1.0, "Task_DrawHud", 1001, _, _, "b")
@@ -103,7 +103,7 @@ public Task_DrawHud()
 
 		iHp = get_user_health(id)
 
-		// Bottom-Left: HP & Armor (-1 lets SyncHud manage its own channel)
+		// Bottom-Left: HP & Armor
 		set_hudmessage(0, 220, 255, 0.03, 0.85, 0, 0.0, 1.2, 0.0, 0.0, -1)
 		ShowSyncHudMsg(id, g_hSyncLeft, "HP: %d  |  AP: %d", iHp, g_iArmor[id])
 
