@@ -106,7 +106,7 @@ public Task_DrawHud()
 		show_dhudmessage(id, "Oles: %d^nHalal: %d^nAssziszt: %d", g_iKills[id], g_iDeaths[id], g_iAssists[id])
 
 		// 4. Bottom-Right (above Ammo/Money): StatTrak -> GOLDEN YELLOW (Large DHUD Font)
-		set_dhudmessage(255, 220, 85, 0.95, 0.87, 0, 0.0, 1.1, 0.0, 0.0)
+		set_dhudmessage(255, 220, 85, 0.87, 0.87, 0, 0.0, 1.1, 0.0, 0.0)
 		show_dhudmessage(id, "StatTrak: %d", g_iKills[id])
 	}
 }
