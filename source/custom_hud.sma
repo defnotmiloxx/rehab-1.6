@@ -3,10 +3,10 @@
 #include <fun>
 #include <hamsandwich>
 
-// HideWeapon bitflags:
+// HideWeapon bitflags in CS 1.6:
 // (1<<0) = Ammo & Crosshair (Crosshair is restored below via Crosshair msg)
 // (1<<1) = Flashlight
-// (1<<3) = Health & Armor
+// (1<<3) = Health, Armor & Radar
 // (1<<4) = Round Timer
 // (1<<5) = Money
 #define HIDE_DEFAULT_HUD ((1<<0) | (1<<1) | (1<<3) | (1<<4) | (1<<5))
@@ -25,7 +25,7 @@ new g_pLowHpR, g_pLowHpG, g_pLowHpB
 
 public plugin_init()
 {
-	register_plugin("Custom HP/Armor/Ammo/Timer/StatTrak HUD", "2.0", "Custom")
+	register_plugin("Custom HP/Armor/Ammo/Timer/StatTrak HUD", "2.1", "Custom")
 
 	// Bottom-Left HUD (HP + Armor)
 	g_pLeftR  = register_cvar("chud_left_r", "0")
@@ -60,11 +60,13 @@ public plugin_init()
 	g_iMsgHideWeapon = get_user_msgid("HideWeapon")
 	g_iMsgCrosshair  = get_user_msgid("Crosshair")
 
+	// Intercept every HideWeapon message sent by ReGameDLL/CS engine so it cannot reset our flags
+	register_message(g_iMsgHideWeapon, "Message_HideWeapon")
+
 	// Block default "Press the BUY key..." hint popups
 	set_msg_block(get_user_msgid("HintText"), BLOCK_SET)
 
 	register_event("DeathMsg", "Event_DeathMsg", "a")
-	register_event("ResetHUD", "Event_ResetHUD", "be")
 	register_event("CurWeapon", "Event_CurWeapon", "be", "1=1")
 	register_event("Health", "Event_UpdateHud", "be")
 	register_event("Battery", "Event_UpdateHud", "be")
@@ -82,22 +84,37 @@ public client_connect(id)
 	g_iKills[id] = 0
 }
 
+public Message_HideWeapon(iMsgId, iDest, id)
+{
+	if (is_user_alive(id))
+	{
+		set_msg_arg_int(1, ARG_BYTE, get_msg_arg_int(1) | HIDE_DEFAULT_HUD)
+		set_task(0.05, "Task_RestoreCrosshair", id)
+	}
+	return PLUGIN_CONTINUE
+}
+
+public Task_RestoreCrosshair(id)
+{
+	if (is_user_alive(id))
+	{
+		message_begin(MSG_ONE, g_iMsgCrosshair, _, id)
+		write_byte(1)
+		message_end()
+	}
+}
+
 public Event_RoundTime()
 {
 	g_iRoundTimeLeft = read_data(1)
 	g_fRoundStartTime = get_gametime()
 }
 
-public Event_ResetHUD(id)
-{
-	ApplyHideFlags(id)
-}
-
 public fw_PlayerSpawn_Post(id)
 {
 	if (is_user_alive(id))
 	{
-		ApplyHideFlags(id)
+		ForceHideHud(id)
 		SyncMoneyStatTrak(id)
 		RenderPlayerHud(id)
 	}
@@ -113,7 +130,7 @@ public Event_CurWeapon(id)
 {
 	if (is_user_alive(id))
 	{
-		ApplyHideFlags(id)
+		ForceHideHud(id)
 		RenderPlayerHud(id)
 	}
 }
@@ -146,10 +163,7 @@ public Task_RefreshAllHuds()
 	new players[32], num
 	get_players(players, num, "ach")
 	for (new i = 0; i < num; i++)
-	{
-		ApplyHideFlags(players[i])
 		RenderPlayerHud(players[i])
-	}
 }
 
 SyncMoneyStatTrak(id)
@@ -158,20 +172,15 @@ SyncMoneyStatTrak(id)
 		cs_set_user_money(id, g_iKills[id], 0)
 }
 
-ApplyHideFlags(id)
+ForceHideHud(id)
 {
-	// Hides default Ammo, Flashlight, HP, Armor, Timer, and Money (Killfeed untouched)
-	message_begin(MSG_ONE_UNRELIABLE, g_iMsgHideWeapon, _, id)
+	message_begin(MSG_ONE, g_iMsgHideWeapon, _, id)
 	write_byte(HIDE_DEFAULT_HUD)
 	message_end()
 
-	// Keeps Crosshair visible
-	message_begin(MSG_ONE_UNRELIABLE, g_iMsgCrosshair, _, id)
+	message_begin(MSG_ONE, g_iMsgCrosshair, _, id)
 	write_byte(1)
 	message_end()
-
-	// Keeps Radar visible
-	client_cmd(id, "drawradar")
 }
 
 RenderPlayerHud(id)
