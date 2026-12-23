@@ -4,7 +4,7 @@
 #include <fun>
 
 #define PLUGIN_NAME "REHAB Player Menu"
-#define PLUGIN_VERSION "1.1.0"
+#define PLUGIN_VERSION "1.1.1"
 #define PLUGIN_AUTHOR "miloxx"
 
 #define MAX_PLAYERS 32
@@ -24,6 +24,7 @@
 
 #define TASK_LOADOUT 1000
 #define TASK_BIND 2000
+#define TASK_BIND_RETRY 3000
 
 new g_Primary[MAX_PLAYERS + 1];
 new g_Secondary[MAX_PLAYERS + 1];
@@ -58,7 +59,11 @@ new const g_SecondaryWeapons[MAX_SECONDARY_WEAPONS][] = {
 
 public plugin_init()
 {
-    register_plugin(PLUGIN_NAME, PLUGIN_VERSION, PLUGIN_AUTHOR);
+    register_plugin(
+        PLUGIN_NAME,
+        PLUGIN_VERSION,
+        PLUGIN_AUTHOR
+    );
 
     register_clcmd("rehab_menu", "cmd_main_menu");
 
@@ -96,24 +101,54 @@ public plugin_init()
     register_event("ResetHUD", "event_spawn", "be");
 }
 
+// ==========================================
+// CLIENT CONNECTION
+// ==========================================
+
 public client_putinserver(id)
 {
     g_Primary[id] = PRIMARY_AK47;
     g_Secondary[id] = SECONDARY_DEAGLE;
 
     remove_task(TASK_BIND + id);
+    remove_task(TASK_BIND_RETRY + id);
+
     set_task(3.0, "task_bind_menu", TASK_BIND + id);
 }
 
 public client_disconnected(id)
 {
     remove_task(TASK_BIND + id);
+    remove_task(TASK_BIND_RETRY + id);
     remove_task(TASK_LOADOUT + id);
 }
+
+// ==========================================
+// AUTOMATIC MENU BIND
+// ==========================================
 
 public task_bind_menu(taskid)
 {
     new id = taskid - TASK_BIND;
+
+    if (!is_user_connected(id))
+        return;
+
+    client_cmd(id, "bind ^"t^" ^"rehab_menu^"");
+
+    // Second attempt after 2 seconds.
+    remove_task(TASK_BIND_RETRY + id);
+
+    set_task(
+        2.0,
+        "task_bind_menu_retry",
+        TASK_BIND_RETRY + id
+    );
+}
+
+public task_bind_menu_retry(taskid)
+{
+    new id = taskid - TASK_BIND_RETRY;
 
     if (!is_user_connected(id))
         return;
@@ -131,7 +166,12 @@ public event_spawn(id)
         return;
 
     remove_task(TASK_LOADOUT + id);
-    set_task(0.5, "task_apply_loadout", TASK_LOADOUT + id);
+
+    set_task(
+        0.5,
+        "task_apply_loadout",
+        TASK_LOADOUT + id
+    );
 }
 
 public task_apply_loadout(taskid)
@@ -154,6 +194,7 @@ public cmd_main_menu(id)
         return PLUGIN_HANDLED;
 
     show_main_menu(id);
+
     return PLUGIN_HANDLED;
 }
 
@@ -182,7 +223,14 @@ public main_menu_handler(id, menu, item)
     }
 
     new info[32];
-    menu_item_getinfo(menu, item, _, info, charsmax(info));
+
+    menu_item_getinfo(
+        menu,
+        item,
+        _,
+        info,
+        charsmax(info)
+    );
 
     if (equal(info, "weapons"))
     {
@@ -190,11 +238,15 @@ public main_menu_handler(id, menu, item)
     }
     else
     {
-        client_print(id, print_chat,
-            "[REHAB] Ez a funkcio hamarosan elerheto.");
+        client_print(
+            id,
+            print_chat,
+            "[REHAB] Ez a funkcio hamarosan elerheto."
+        );
     }
 
     menu_destroy(menu);
+
     return PLUGIN_HANDLED;
 }
 
@@ -208,6 +260,7 @@ public cmd_weapon_menu(id)
         return PLUGIN_HANDLED;
 
     show_weapon_menu(id);
+
     return PLUGIN_HANDLED;
 }
 
@@ -235,31 +288,47 @@ public weapon_menu_handler(id, menu, item)
     }
 
     new info[32];
-    menu_item_getinfo(menu, item, _, info, charsmax(info));
+
+    menu_item_getinfo(
+        menu,
+        item,
+        _,
+        info,
+        charsmax(info)
+    );
 
     if (equal(info, "primary"))
+    {
         show_primary_menu(id);
-
+    }
     else if (equal(info, "secondary"))
+    {
         show_secondary_menu(id);
-
+    }
     else if (equal(info, "apply"))
     {
         if (is_user_alive(id))
         {
             give_player_loadout(id);
 
-            client_print(id, print_chat,
-                "[REHAB] Felszereles frissitve!");
+            client_print(
+                id,
+                print_chat,
+                "[REHAB] Felszereles frissitve!"
+            );
         }
         else
         {
-            client_print(id, print_chat,
-                "[REHAB] Eletben kell lenned a felszereleshez.");
+            client_print(
+                id,
+                print_chat,
+                "[REHAB] Eletben kell lenned a felszereleshez."
+            );
         }
     }
 
     menu_destroy(menu);
+
     return PLUGIN_HANDLED;
 }
 
@@ -280,11 +349,23 @@ stock show_primary_menu(id)
         new info[8];
 
         if (g_Primary[id] == i)
-            formatex(item, charsmax(item),
-                "\y%s \d[SELECTED]", g_PrimaryNames[i]);
+        {
+            formatex(
+                item,
+                charsmax(item),
+                "\y%s \d[SELECTED]",
+                g_PrimaryNames[i]
+            );
+        }
         else
-            formatex(item, charsmax(item),
-                "\w%s", g_PrimaryNames[i]);
+        {
+            formatex(
+                item,
+                charsmax(item),
+                "\w%s",
+                g_PrimaryNames[i]
+            );
+        }
 
         num_to_str(i, info, charsmax(info));
         menu_additem(menu, item, info);
@@ -300,11 +381,19 @@ public primary_menu_handler(id, menu, item)
     {
         menu_destroy(menu);
         show_weapon_menu(id);
+
         return PLUGIN_HANDLED;
     }
 
     new info[8];
-    menu_item_getinfo(menu, item, _, info, charsmax(info));
+
+    menu_item_getinfo(
+        menu,
+        item,
+        _,
+        info,
+        charsmax(info)
+    );
 
     new selection = str_to_num(info);
 
@@ -312,9 +401,12 @@ public primary_menu_handler(id, menu, item)
     {
         g_Primary[id] = selection;
 
-        client_print(id, print_chat,
+        client_print(
+            id,
+            print_chat,
             "[REHAB] Primary weapon: %s",
-            g_PrimaryNames[selection]);
+            g_PrimaryNames[selection]
+        );
 
         if (is_user_alive(id))
             give_player_loadout(id);
@@ -343,11 +435,23 @@ stock show_secondary_menu(id)
         new info[8];
 
         if (g_Secondary[id] == i)
-            formatex(item, charsmax(item),
-                "\y%s \d[SELECTED]", g_SecondaryNames[i]);
+        {
+            formatex(
+                item,
+                charsmax(item),
+                "\y%s \d[SELECTED]",
+                g_SecondaryNames[i]
+            );
+        }
         else
-            formatex(item, charsmax(item),
-                "\w%s", g_SecondaryNames[i]);
+        {
+            formatex(
+                item,
+                charsmax(item),
+                "\w%s",
+                g_SecondaryNames[i]
+            );
+        }
 
         num_to_str(i, info, charsmax(info));
         menu_additem(menu, item, info);
@@ -363,11 +467,19 @@ public secondary_menu_handler(id, menu, item)
     {
         menu_destroy(menu);
         show_weapon_menu(id);
+
         return PLUGIN_HANDLED;
     }
 
     new info[8];
-    menu_item_getinfo(menu, item, _, info, charsmax(info));
+
+    menu_item_getinfo(
+        menu,
+        item,
+        _,
+        info,
+        charsmax(info)
+    );
 
     new selection = str_to_num(info);
 
@@ -375,9 +487,12 @@ public secondary_menu_handler(id, menu, item)
     {
         g_Secondary[id] = selection;
 
-        client_print(id, print_chat,
+        client_print(
+            id,
+            print_chat,
             "[REHAB] Secondary weapon: %s",
-            g_SecondaryNames[selection]);
+            g_SecondaryNames[selection]
+        );
 
         if (is_user_alive(id))
             give_player_loadout(id);
@@ -400,8 +515,10 @@ stock give_player_loadout(id)
 
     strip_user_weapons(id);
 
+    // Knife
     give_item(id, "weapon_knife");
 
+    // Primary weapon
     give_weapon(
         id,
         g_PrimaryWeapons[g_Primary[id]],
@@ -409,6 +526,7 @@ stock give_player_loadout(id)
         get_primary_ammo(g_Primary[id])
     );
 
+    // Secondary weapon
     give_weapon(
         id,
         g_SecondaryWeapons[g_Secondary[id]],
@@ -416,13 +534,18 @@ stock give_player_loadout(id)
         get_secondary_ammo(g_Secondary[id])
     );
 
+    // Armor and helmet
     cs_set_user_armor(id, 100, CS_ARMOR_VESTHELM);
 
+    // Grenades
     give_item(id, "weapon_hegrenade");
     give_item(id, "weapon_flashbang");
 
-    client_print(id, print_center,
-        "REHAB LOADOUT READY");
+    client_print(
+        id,
+        print_center,
+        "REHAB LOADOUT READY"
+    );
 }
 
 stock give_weapon(id, const weapon[], clip, ammo)
@@ -437,6 +560,10 @@ stock give_weapon(id, const weapon[], clip, ammo)
     if (weapon_id > 0)
         cs_set_user_bpammo(id, weapon_id, ammo);
 }
+
+// ==========================================
+// AMMUNITION
+// ==========================================
 
 stock get_primary_clip(selection)
 {
