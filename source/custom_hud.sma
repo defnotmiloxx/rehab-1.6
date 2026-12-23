@@ -3,20 +3,17 @@
 #include <fun>
 #include <hamsandwich>
 
-// HideWeapon bitflags in CS 1.6:
-// (1<<0) = Ammo & Crosshair (Crosshair is restored below via Crosshair msg)
+// HideWeapon bitflags (NEVER include 1<<0, because 1<<0 disables weapon switching and hides the crosshair):
 // (1<<1) = Flashlight
-// (1<<3) = Health, Armor & Radar
+// (1<<3) = Health & Armor
 // (1<<4) = Round Timer
 // (1<<5) = Money
-#define HIDE_DEFAULT_HUD ((1<<0) | (1<<1) | (1<<3) | (1<<4) | (1<<5))
+#define HIDE_DEFAULT_HUD ((1<<1) | (1<<3) | (1<<4) | (1<<5))
 
 new g_iKills[33]
 new g_iRoundTimeLeft = 0
 new Float:g_fRoundStartTime = 0.0
-
-new g_hHudLeft, g_hHudRight, g_hHudTimer
-new g_iMsgHideWeapon, g_iMsgCrosshair
+new g_iMsgHideWeapon
 
 new g_pLeftR, g_pLeftG, g_pLeftB, g_pLeftX, g_pLeftY
 new g_pRightR, g_pRightG, g_pRightB, g_pRightX, g_pRightY
@@ -25,7 +22,7 @@ new g_pLowHpR, g_pLowHpG, g_pLowHpB
 
 public plugin_init()
 {
-	register_plugin("Custom HP/Armor/Ammo/Timer/StatTrak HUD", "2.1", "Custom")
+	register_plugin("Custom HP/Armor/Ammo/Timer/StatTrak HUD", "2.2", "Custom")
 
 	// Bottom-Left HUD (HP + Armor)
 	g_pLeftR  = register_cvar("chud_left_r", "0")
@@ -43,8 +40,8 @@ public plugin_init()
 	g_pRightR = register_cvar("chud_right_r", "255")
 	g_pRightG = register_cvar("chud_right_g", "180")
 	g_pRightB = register_cvar("chud_right_b", "0")
-	g_pRightX = register_cvar("chud_right_x", "0.80")
-	g_pRightY = register_cvar("chud_right_y", "0.88")
+	g_pRightX = register_cvar("chud_right_x", "0.78")
+	g_pRightY = register_cvar("chud_right_y", "0.84")
 
 	// Bottom-Center HUD (Round Timer)
 	g_pTimerR = register_cvar("chud_timer_r", "255")
@@ -53,21 +50,16 @@ public plugin_init()
 	g_pTimerX = register_cvar("chud_timer_x", "-1.0")
 	g_pTimerY = register_cvar("chud_timer_y", "0.92")
 
-	g_hHudLeft  = CreateHudSyncObj()
-	g_hHudRight = CreateHudSyncObj()
-	g_hHudTimer = CreateHudSyncObj()
-
 	g_iMsgHideWeapon = get_user_msgid("HideWeapon")
-	g_iMsgCrosshair  = get_user_msgid("Crosshair")
 
-	// Intercept every HideWeapon message sent by ReGameDLL/CS engine so it cannot reset our flags
+	// Intercept HideWeapon so the engine doesn't reset our flags
 	register_message(g_iMsgHideWeapon, "Message_HideWeapon")
 
 	// Block default "Press the BUY key..." hint popups
 	set_msg_block(get_user_msgid("HintText"), BLOCK_SET)
 
 	register_event("DeathMsg", "Event_DeathMsg", "a")
-	register_event("CurWeapon", "Event_CurWeapon", "be", "1=1")
+	register_event("CurWeapon", "Event_UpdateHud", "be", "1=1")
 	register_event("Health", "Event_UpdateHud", "be")
 	register_event("Battery", "Event_UpdateHud", "be")
 	register_event("AmmoX", "Event_UpdateHud", "be")
@@ -87,21 +79,9 @@ public client_connect(id)
 public Message_HideWeapon(iMsgId, iDest, id)
 {
 	if (is_user_alive(id))
-	{
 		set_msg_arg_int(1, ARG_BYTE, get_msg_arg_int(1) | HIDE_DEFAULT_HUD)
-		set_task(0.05, "Task_RestoreCrosshair", id)
-	}
-	return PLUGIN_CONTINUE
-}
 
-public Task_RestoreCrosshair(id)
-{
-	if (is_user_alive(id))
-	{
-		message_begin(MSG_ONE, g_iMsgCrosshair, _, id)
-		write_byte(1)
-		message_end()
-	}
+	return PLUGIN_CONTINUE
 }
 
 public Event_RoundTime()
@@ -124,15 +104,6 @@ public Event_Money(id)
 {
 	if (is_user_connected(id))
 		SyncMoneyStatTrak(id)
-}
-
-public Event_CurWeapon(id)
-{
-	if (is_user_alive(id))
-	{
-		ForceHideHud(id)
-		RenderPlayerHud(id)
-	}
 }
 
 public Event_UpdateHud(id)
@@ -177,10 +148,6 @@ ForceHideHud(id)
 	message_begin(MSG_ONE, g_iMsgHideWeapon, _, id)
 	write_byte(HIDE_DEFAULT_HUD)
 	message_end()
-
-	message_begin(MSG_ONE, g_iMsgCrosshair, _, id)
-	write_byte(1)
-	message_end()
 }
 
 RenderPlayerHud(id)
@@ -189,7 +156,7 @@ RenderPlayerHud(id)
 	new CsArmorType:iArmorType
 	new iArmor = cs_get_user_armor(id, iArmorType)
 
-	// 1. Bottom-Left: Health & Armor
+	// Channel 1 -> Bottom-Left: Health & Armor
 	if (iHealth <= 25)
 	{
 		set_hudmessage(
@@ -198,7 +165,7 @@ RenderPlayerHud(id)
 			get_pcvar_num(g_pLowHpB),
 			get_pcvar_float(g_pLeftX),
 			get_pcvar_float(g_pLeftY),
-			0, 0.0, 0.7, 0.0, 0.0, -1
+			0, 0.0, 0.7, 0.0, 0.0, 1
 		)
 	}
 	else
@@ -209,15 +176,15 @@ RenderPlayerHud(id)
 			get_pcvar_num(g_pLeftB),
 			get_pcvar_float(g_pLeftX),
 			get_pcvar_float(g_pLeftY),
-			0, 0.0, 0.7, 0.0, 0.0, -1
+			0, 0.0, 0.7, 0.0, 0.0, 1
 		)
 	}
 
 	new szArmorTag[12]
 	copy(szArmorTag, charsmax(szArmorTag), (iArmorType == CS_ARMOR_VESTHELM) ? "AP+H" : "AP")
-	ShowSyncHudMsg(id, g_hHudLeft, "HP: %d  |  %s: %d", iHealth, szArmorTag, iArmor)
+	show_hudmessage(id, "HP: %d  |  %s: %d", iHealth, szArmorTag, iArmor)
 
-	// 2. Bottom-Center: Round Timer
+	// Channel 2 -> Bottom-Center: Round Timer
 	new iRemaining = max(0, g_iRoundTimeLeft - floatround(get_gametime() - g_fRoundStartTime, floatround_floor))
 	new iMins = iRemaining / 60
 	new iSecs = iRemaining % 60
@@ -228,11 +195,11 @@ RenderPlayerHud(id)
 		get_pcvar_num(g_pTimerB),
 		get_pcvar_float(g_pTimerX),
 		get_pcvar_float(g_pTimerY),
-		0, 0.0, 0.7, 0.0, 0.0, -1
+		0, 0.0, 0.7, 0.0, 0.0, 2
 	)
-	ShowSyncHudMsg(id, g_hHudTimer, "%d:%02d", iMins, iSecs)
+	show_hudmessage(id, "%d:%02d", iMins, iSecs)
 
-	// 3. Bottom-Right: Ammo & StatTrak Kills
+	// Channel 3 -> Bottom-Right: Ammo & StatTrak Kills
 	new iClip, iBpAmmo
 	new iWeapon = get_user_weapon(id, iClip, iBpAmmo)
 
@@ -242,15 +209,15 @@ RenderPlayerHud(id)
 		get_pcvar_num(g_pRightB),
 		get_pcvar_float(g_pRightX),
 		get_pcvar_float(g_pRightY),
-		0, 0.0, 0.7, 0.0, 0.0, -1
+		0, 0.0, 0.7, 0.0, 0.0, 3
 	)
 
 	if (iWeapon == CSW_KNIFE || iWeapon == CSW_C4 || iWeapon == CSW_HEGRENADE || iWeapon == CSW_FLASHBANG || iWeapon == CSW_SMOKEGRENADE || iClip < 0)
 	{
-		ShowSyncHudMsg(id, g_hHudRight, "AMMO: -- / --^nStatTrak: %d", g_iKills[id])
+		show_hudmessage(id, "AMMO: -- / --^nStatTrak: %d", g_iKills[id])
 	}
 	else
 	{
-		ShowSyncHudMsg(id, g_hHudRight, "AMMO: %d / %d^nStatTrak: %d", iClip, iBpAmmo, g_iKills[id])
+		show_hudmessage(id, "AMMO: %d / %d^nStatTrak: %d", iClip, iBpAmmo, g_iKills[id])
 	}
 }

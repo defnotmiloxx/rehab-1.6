@@ -135,7 +135,7 @@ public Task_ShowNextHud()
 		get_pcvar_float(g_pHoldTime),
 		0.5,
 		0.5,
-		-1
+		-4
 	)
 
 	new players[32], num
