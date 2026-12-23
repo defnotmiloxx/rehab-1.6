@@ -1,27 +1,3 @@
-/*
-*   _______     _      _  __          __
-*  | _____/    | |    | | \ \   __   / /
-*  | |         | |    | |  | | /  \ | |
-*  | |         | |____| |  | |/ __ \| |
-*  | |   ___   | ______ |  |   /  \   |
-*  | |  |_  |  | |    | |  |  /    \  |
-*  | |    | |  | |    | |  | |      | |
-*  | |____| |  | |    | |  | |      | |
-*  |_______/   |_|    |_|  \_/      \_/
-*
-*
-*
-*  Last Edited: 01-05-08
-*
-*  ============
-*   Changelog:
-*  ============
-*
-*  v1.0
-*    -Initial Release
-*
-*/
-
 #define VERSION	"1.0"
 
 #include <chr_engine>
@@ -50,15 +26,24 @@ public FM_PreThink(id)
 
 public blah(id)
 {
-	set_speed(id,get_pcvar_float(speed_pcvar),3)
 	static Float:velocity[3]
-	pev(id,pev_velocity,velocity)
-	velocity[2] = get_pcvar_float(gravity_pcvar) / 3.0
-	new button = pev(id,pev_button)
-	if(button & IN_BACK)
+	pev(id, pev_velocity, velocity)
+
+	new button = pev(id, pev_button)
+	new bool:bMoving = (button & (IN_FORWARD | IN_BACK | IN_MOVELEFT | IN_MOVERIGHT)) != 0
+	new Float:fHorizSpeed = floatsqroot(velocity[0]*velocity[0] + velocity[1]*velocity[1])
+
+	if(bMoving && fHorizSpeed > 10.0)
 	{
-		velocity[0] *= -1
-		velocity[1] *= -1
+		set_speed(id, get_pcvar_float(speed_pcvar), 3)
+		pev(id, pev_velocity, velocity)
+		if(button & IN_BACK)
+		{
+			velocity[0] *= -1.0
+			velocity[1] *= -1.0
+		}
 	}
-	set_pev(id,pev_velocity,velocity)
+
+	velocity[2] = get_pcvar_float(gravity_pcvar) / 3.0
+	set_pev(id, pev_velocity, velocity)
 }
