@@ -1,6 +1,11 @@
 #include <amxmodx>
 
-#define HIDE_DEFAULT_HUD ((1<<1) | (1<<3) | (1<<4) | (1<<5))
+// HideWeapon bitflags:
+// (1<<1) = Flashlight
+// (1<<4) = Round Timer
+// (1<<5) = Money
+// Note: (1<<3) is omitted because in CS 1.6 (1<<3) also hides the Minimap/Radar.
+#define HIDE_DEFAULT_HUD ((1<<1) | (1<<4) | (1<<5))
 
 new g_iKills[33]
 new g_iArmor[33]
@@ -12,7 +17,7 @@ new g_hSyncLeft, g_hSyncTimer, g_hSyncRight
 
 public plugin_init()
 {
-	register_plugin("Custom HUD Simple", "4.3", "Custom")
+	register_plugin("Custom HUD Complete", "5.0", "Custom")
 
 	g_hSyncLeft  = CreateHudSyncObj()
 	g_hSyncTimer = CreateHudSyncObj()
@@ -26,18 +31,7 @@ public plugin_init()
 	register_event("RoundTime", "Event_RoundTime", "bc")
 	register_event("ResetHUD", "Event_ResetHUD", "be")
 
-	register_clcmd("testhud", "Cmd_TestHud")
-	register_clcmd("say /testhud", "Cmd_TestHud")
-
-	set_task(1.0, "Task_DrawHud", 1001, _, _, "b")
-}
-
-public Cmd_TestHud(id)
-{
-	client_print(id, print_chat, "[HUD DEBUG] Alive: %d | HP: %d | AP: %d | Kills: %d", is_user_alive(id), get_user_health(id), g_iArmor[id], g_iKills[id])
-	set_hudmessage(0, 255, 0, -1.0, 0.40, 0, 0.0, 5.0, 0.0, 0.0, -1)
-	show_hudmessage(id, "TEST HUD CENTER SCREEN - WORKING!")
-	return PLUGIN_HANDLED
+	set_task(0.25, "Task_DrawHud", 1001, _, _, "b")
 }
 
 public client_connect(id)
@@ -60,6 +54,8 @@ public Event_ResetHUD(id)
 		message_begin(MSG_ONE, g_iMsgHideWeapon, _, id)
 		write_byte(HIDE_DEFAULT_HUD)
 		message_end()
+
+		client_cmd(id, "drawradar")
 	}
 }
 
@@ -92,7 +88,7 @@ public Task_DrawHud()
 	new iMins = iRemaining / 60
 	new iSecs = iRemaining % 60
 
-	new players[32], num, id, iHp
+	new players[32], num, id, iHp, iWeapon, iClip, iBpAmmo
 	get_players(players, num, "ch")
 
 	for (new i = 0; i < num; i++)
@@ -102,17 +98,24 @@ public Task_DrawHud()
 			continue
 
 		iHp = get_user_health(id)
+		iWeapon = get_user_weapon(id, iClip, iBpAmmo)
 
-		// Bottom-Left: HP & Armor
-		set_hudmessage(0, 220, 255, 0.03, 0.85, 0, 0.0, 1.2, 0.0, 0.0, -1)
+		// Bottom-Left: Custom HP & Armor (above default numbers)
+		if (iHp <= 25)
+			set_hudmessage(255, 45, 45, 0.03, 0.85, 0, 0.0, 0.4, 0.0, 0.0, -1)
+		else
+			set_hudmessage(0, 220, 255, 0.03, 0.85, 0, 0.0, 0.4, 0.0, 0.0, -1)
 		ShowSyncHudMsg(id, g_hSyncLeft, "HP: %d  |  AP: %d", iHp, g_iArmor[id])
 
-		// Bottom-Center: Timer
-		set_hudmessage(255, 255, 255, -1.0, 0.85, 0, 0.0, 1.2, 0.0, 0.0, -1)
+		// Bottom-Center: Custom Round Timer
+		set_hudmessage(255, 255, 255, -1.0, 0.85, 0, 0.0, 0.4, 0.0, 0.0, -1)
 		ShowSyncHudMsg(id, g_hSyncTimer, "%d:%02d", iMins, iSecs)
 
-		// Bottom-Right: StatTrak
-		set_hudmessage(255, 180, 0, 0.80, 0.85, 0, 0.0, 1.2, 0.0, 0.0, -1)
-		ShowSyncHudMsg(id, g_hSyncRight, "StatTrak: %d", g_iKills[id])
+		// Bottom-Right: Custom Ammo & StatTrak Kills
+		set_hudmessage(255, 180, 0, 0.78, 0.82, 0, 0.0, 0.4, 0.0, 0.0, -1)
+		if (iWeapon == CSW_KNIFE || iWeapon == CSW_C4 || iWeapon == CSW_HEGRENADE || iWeapon == CSW_FLASHBANG || iWeapon == CSW_SMOKEGRENADE || iClip < 0)
+			ShowSyncHudMsg(id, g_hSyncRight, "AMMO: -- / --^nStatTrak: %d", g_iKills[id])
+		else
+			ShowSyncHudMsg(id, g_hSyncRight, "AMMO: %d / %d^nStatTrak: %d", iClip, iBpAmmo, g_iKills[id])
 	}
 }
