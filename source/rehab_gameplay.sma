@@ -31,7 +31,6 @@ enum _:WeaponInfo
 	Wpn_VModel[48],
 	Wpn_PModel[48]
 }
-
 new const g_PrimaryList[][WeaponInfo] =
 {
 	{ "AK-47", "weapon_ak47",    30, 90,  "models/rehab/v_ak47.mdl", "models/rehab/p_ak47.mdl" },
@@ -315,16 +314,22 @@ public MainMenu_Handler(id, menu, item)
 
 ShowProfileMenu(id)
 {
-	new szName[32], szAuth[35];
+	new szName[32], szAuth[35], szLine[96];
 	server_core_get_player_name(id, szName, charsmax(szName));
 	server_core_get_player_auth_id(id, szAuth, charsmax(szAuth));
 
 	new iSess = server_core_get_player_session_time(id);
 	new menu = menu_create("\rR E H A B \w| \r I N F O", "SubMenuBack_Handler");
 
-	menu_addtext(menu, fmt("\wNev: \y%s", szName), 0);
-	menu_addtext(menu, fmt("\wAzonosito: \y%s", szAuth), 0);
-	menu_addtext(menu, fmt("\wJatekido (most): \y%d perc %d mp^n", iSess / 60, iSess % 60), 0);
+	formatex(szLine, charsmax(szLine), "\wNev: \y%s", szName[0] ? szName : "Ismeretlen");
+	menu_additem(menu, szLine, "back");
+
+	formatex(szLine, charsmax(szLine), "\wAzonosito: \y%s", szAuth[0] ? szAuth : "Nincs");
+	menu_additem(menu, szLine, "back");
+
+	formatex(szLine, charsmax(szLine), "\wJatekido (most): \y%d perc %d mp^n", iSess / 60, iSess % 60);
+	menu_additem(menu, szLine, "back");
+
 	menu_additem(menu, "\rVissza", "back");
 
 	menu_setprop(menu, MPROP_PERPAGE, 0);
@@ -338,12 +343,21 @@ ShowStatsMenu(id)
 	new iAssists = rehab_hud_get_assists(id);
 	new Float:fKD = iDeaths > 0 ? float(iKills) / float(iDeaths) : float(iKills);
 
+	new szLine[96];
 	new menu = menu_create("\rR E H A B \w| \r S T A T", "SubMenuBack_Handler");
 
-	menu_addtext(menu, fmt("\wOlesek: \y%d", iKills), 0);
-	menu_addtext(menu, fmt("\wHalalok: \y%d", iDeaths), 0);
-	menu_addtext(menu, fmt("\wAsszisztok: \y%d", iAssists), 0);
-	menu_addtext(menu, fmt("\wK/D Arany: \y%.2f^n", fKD), 0);
+	formatex(szLine, charsmax(szLine), "\wOlesek: \y%d", iKills);
+	menu_additem(menu, szLine, "back");
+
+	formatex(szLine, charsmax(szLine), "\wHalalok: \y%d", iDeaths);
+	menu_additem(menu, szLine, "back");
+
+	formatex(szLine, charsmax(szLine), "\wAsszisztok: \y%d", iAssists);
+	menu_additem(menu, szLine, "back");
+
+	formatex(szLine, charsmax(szLine), "\wK/D Arany: \y%.2f^n", fKD);
+	menu_additem(menu, szLine, "back");
+
 	menu_additem(menu, "\rVissza", "back");
 
 	menu_setprop(menu, MPROP_PERPAGE, 0);
